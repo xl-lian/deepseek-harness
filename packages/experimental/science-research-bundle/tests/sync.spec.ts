@@ -60,6 +60,7 @@ describe('science-agent research sync', () => {
     expect(failure(() => dshWorkflowBody("const s = { type: ['string', 'null'] }\n", 'w.js')).anchor).toContain('type: [')
     expect(failure(() => buildPersonas(new Map([['sa-scout.md', 'body']]), 'note')).anchor).toContain('sa-clerk')
     expect(failure(() => { assertRoundLog('log(`Round ${i + 1}: ${rid}`)\n', 'c.js') }).anchor).toContain('round log line')
+    expect(failure(() => { assertRoundLog('log(`Round ${i + 1}: ${rid} mode=${mode} — x`)\n', 'c.js') }).anchor).toContain('${c.outcome}')
     const synced = readFileSync(resolve(root, 'synced/workflows/science-campaign.js'), 'utf8')
     expect(() => { assertRoundLog(synced, 'c.js') }).not.toThrow()
   })

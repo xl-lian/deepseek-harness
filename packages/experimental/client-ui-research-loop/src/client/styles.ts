@@ -80,6 +80,10 @@ const STYLES = `
 .rl-round-id{color:${INK3}}
 .rl-tag{font-size:11px;color:${INK3};border:1px solid ${RULE};border-radius:999px;padding:0 6px}
 .rl-tag[data-tag="explore"],.rlc-mode[data-tag="explore"]{color:${LILAC};border-color:${LILAC}}
+.rl-tag[data-outcome],.rlc-mode[data-outcome]{border:1px solid currentColor}
+.rl-tag[data-outcome="improved"],.rlc-mode[data-outcome="improved"]{color:${OK}}
+.rl-tag[data-outcome="failed"],.rl-tag[data-outcome="blocked"],.rlc-mode[data-outcome="failed"],.rlc-mode[data-outcome="blocked"]{color:${BAD}}
+.rl-tag[data-outcome="aborted"],.rlc-mode[data-outcome="aborted"]{color:${WARN}}
 .rl-rail{list-style:none;display:flex;gap:4px;margin:0 0 0 auto;padding:0;flex-wrap:wrap}
 .rl-rail[data-compact="true"]{margin:0}
 .rl-rail-step{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:${INK3};padding:2px 8px 2px 3px;border-radius:999px;border:1px solid ${RULE}}

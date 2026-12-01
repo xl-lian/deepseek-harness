@@ -191,6 +191,36 @@ describe('loop reducer', () => {
     expect(second?.anchor).toEqual(first?.anchor)
     expect(state.activeRoundId).toBe(second?.id)
     expect(reduceCampaignEvent(state, event('tool-workflow/log', { runId: 'run-other', message: 'Round 1: rd-z mode=full — ' }))).toBe(state)
+
+    // The close of round 1 is logged after round 2 has begun; it names its round.
+    const closed = reduceCampaignEvent(state, log('Round rd-a: improved (best r-1). Next mode: quick'))
+    expect(closed.rounds.map(round => [round.outcome, round.status])).toEqual([['improved', 'completed'], [undefined, 'running']])
+    const blocked = reduceCampaignEvent(state, log('Round rd-a: blocked. Next mode: debug'))
+    expect([blocked.rounds[0]?.outcome, blocked.rounds[0]?.status]).toEqual(['blocked', 'blocked'])
+    expect(reduceCampaignEvent(closed, log('Round rd-a: no_change. Next mode: full'))).toBe(closed)
+    expect(reduceCampaignEvent(closed, event('tool-workflow/log', { runId: 'run-other', message: 'Round rd-b: failed. Stop: x' }))).toBe(closed)
+    expect(reduceCampaignEvent(closed, log('Round rd-b: renamed. Next mode: full'))).toBe(closed)
+    expect(toCampaignView(closed).rounds[0]?.outcome).toBe('improved')
+  })
+
+  it('records the outcome and its reason from a round close or round end call', () => {
+    const begin = (callId: string, roundId: string): SessionEvent[] => [
+      event('tool/call', { turn: 1, step: 1, callId, name: 'bash', arguments: JSON.stringify({ command: 'sagent -w /ws round begin --mode full --json' }) }),
+      toolResult(callId, { round_id: roundId, mode: 'full', stages: [] }),
+    ]
+    const closed = reduce([
+      ...begin('call-b1', 'rd-1'),
+      event('tool/call', { turn: 1, step: 2, callId: 'call-close', name: 'bash', arguments: JSON.stringify({ command: 'sagent -w /ws round close rd-1 --json' }) }),
+      toolResult('call-close', { round_id: 'rd-1', outcome: 'no_change', outcome_reason: 'delta 0.001 within threshold 0.004' }),
+    ])
+    expect([closed.rounds[0]?.outcome, closed.rounds[0]?.outcomeReason, closed.rounds[0]?.status]).toEqual(['no_change', 'delta 0.001 within threshold 0.004', 'completed'])
+    // A formatter in the pipe leaves no JSON; the --outcome option still records it.
+    const ended = reduce([
+      ...begin('call-b2', 'rd-2'),
+      event('tool/call', { turn: 1, step: 2, callId: 'call-end', name: 'bash', arguments: JSON.stringify({ command: 'sagent -w /ws round end rd-2 --outcome blocked | head -1' }) }),
+      event('tool/result', { turn: 1, step: 2, message: { role: 'tool', source: { kind: 'tool', callId: 'call-end' }, toolCallId: 'call-end', content: [{ type: 'text', text: 'ok' }], isError: false } }),
+    ])
+    expect([ended.rounds[0]?.outcome, ended.rounds[0]?.status]).toEqual(['blocked', 'blocked'])
   })
 
   it('records an explore round, its ensemble, and the clerk steps of a campaign', () => {

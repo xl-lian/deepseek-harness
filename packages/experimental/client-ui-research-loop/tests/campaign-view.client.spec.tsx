@@ -74,4 +74,14 @@ describe('campaign round section', () => {
     expect(skipped).toContain('>No ensemble<')
     expect(skipped).not.toContain('data-tag="explore"')
   })
+
+  it('tags a closed round with its recorded outcome and reason', () => {
+    const closed: LoopRound = { ...round, status: 'completed', outcome: 'no_change', outcomeReason: 'delta within threshold' }
+    const html = renderToStaticMarkup(<NotebookContent {...notebookProps(campaignView([closed]))} />)
+    expect(html).toContain('data-outcome="no_change" title="delta within threshold">No change<')
+    // The outcome stands in for the status text once the round has settled.
+    expect(html).not.toContain('class="rl-muted">Done<')
+    expect(renderToStaticMarkup(<NotebookContent {...notebookProps(campaignView([{ ...closed, outcome: undefined }]))} />)).toContain('class="rl-muted">Done<')
+    expect(renderToStaticMarkup(<NotebookContent {...notebookProps(campaignView([round]))} />)).not.toContain('No change')
+  })
 })

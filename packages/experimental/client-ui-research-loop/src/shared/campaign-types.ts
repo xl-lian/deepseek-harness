@@ -244,6 +244,12 @@ export interface LoopEnsemble {
   readonly reason?: string | undefined
 }
 
+/** Outcome `sagent round close` computes for a campaign round (`aborted` for a round ended without one). */
+export type RoundOutcome = 'improved' | 'no_change' | 'failed' | 'blocked' | 'aborted'
+
+/** Round outcomes in display order. */
+export const ROUND_OUTCOMES: readonly RoundOutcome[] = ['improved', 'no_change', 'failed', 'blocked', 'aborted']
+
 /** One auditable round and its seven-stage trajectory. */
 export interface LoopRound {
   /** Projection-local stable identity (`round-<startedSeq>`). */
@@ -254,6 +260,10 @@ export interface LoopRound {
   /** `explore` when the campaign switched to new idea families after a plateau. */
   readonly strategy?: 'exploit' | 'explore' | undefined
   readonly strategyReason?: string | undefined
+  /** Recorded outcome, from the round close result, `round end --outcome`, or the campaign's round log. */
+  readonly outcome?: RoundOutcome | undefined
+  /** Why the round has that outcome, when the close result says. */
+  readonly outcomeReason?: string | undefined
   readonly ensemble?: LoopEnsemble | undefined
   readonly status: LoopStatus
   readonly startedAt?: number | undefined

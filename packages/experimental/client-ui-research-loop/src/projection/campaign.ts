@@ -7,9 +7,11 @@
 
 import type { ContentBlock } from '@deepseek-ai/dsh-llm/types'
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
+import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type {} from '@deepseek-ai/dsh-tool-workflow/types'
 import { SCIENCE_WORKFLOWS, callAnchorId, classifyToolCall, parseJsonObject, runAnchorId, type ToolCallClassification } from '../shared/classify.ts'
 import {
+  ROUND_OUTCOMES,
   STAGES,
   type CallPurpose,
   type LoopCandidate,
@@ -30,6 +32,7 @@ import {
   type LoopStatus,
   type LoopVerdict,
   type LoopVerifiedRun,
+  type RoundOutcome,
   type StageId,
 } from '../shared/campaign-types.ts'
 import { deriveStage, formatMetrics, isSettled } from '../shared/stage.ts'
@@ -459,6 +462,8 @@ function onRunStart(state: CampaignState, runId: string, time: number): Campaign
  * science-research-bundle's sync fails when the synced workflow stops producing it.
  */
 const CAMPAIGN_ROUND_LOG = /^Round (\d+): ([A-Za-z0-9][\w.-]*) mode=(\S+)/u
+/** `Round <round id>: <outcome> ...`, logged after each `round close`. */
+const CAMPAIGN_OUTCOME_LOG = /^Round ([A-Za-z][\w.-]*): (improved|no_change|failed|blocked|aborted)\b/u
 /** `Round <n> explores new idea families: <reason>`, logged right after the round line of an explore round. */
 const CAMPAIGN_EXPLORE_LOG = /^Round \d+ explores new idea families: (.*)$/su
 /** The round's ensemble line: `Ensemble of <k> candidates: <r> blend run(s), nested scores <a, b>.` or `No ensemble this round: <why>`. */
@@ -466,8 +471,42 @@ const ENSEMBLE_LOG = /^Ensemble of (\d+) candidates: (\d+) blend run\(s\), neste
 const NO_ENSEMBLE_LOG = /^No ensemble this round: (.*)$/su
 const MAX_ENSEMBLE_SCORES = 8
 
-/** Strategy and ensemble lines annotate the run's current round; other lines leave the state unchanged. */
+/**
+ * A recorded round outcome, or undefined for any other value.
+ * @param value - an outcome field or option value.
+ * @returns the outcome.
+ */
+function roundOutcome(value: unknown): RoundOutcome | undefined {
+  return ROUND_OUTCOMES.find(outcome => outcome === value)
+}
+
+/**
+ * The round status a recorded outcome implies, as `round end` sets it.
+ * @param outcome - the recorded outcome.
+ * @param status - the round's status before the outcome.
+ * @returns failed, blocked, and aborted rounds as such; otherwise the status unchanged.
+ */
+function outcomeStatus(outcome: RoundOutcome, status: LoopStatus): LoopStatus {
+  switch (outcome) {
+    case 'failed': return 'failed'
+    case 'blocked': return 'blocked'
+    case 'aborted': return 'cancelled'
+    case 'improved':
+    case 'no_change': return status
+    default: return assertNever(outcome, 'round outcome')
+  }
+}
+
+/** Strategy, ensemble, and outcome lines annotate their round; other lines leave the state unchanged. */
 function onRoundNote(state: CampaignState, runId: string, message: string): CampaignState {
+  const closed = CAMPAIGN_OUTCOME_LOG.exec(message)
+  if (closed !== null) {
+    // The close of round N is logged after round N+1 has begun, so the line names its round.
+    const target = state.rounds.find(round => round.roundId === closed[1] && round.workflow?.runId === runId)
+    const outcome = roundOutcome(closed[2])
+    if (target === undefined || outcome === undefined || target.outcome !== undefined) return state
+    return withRound(state, { ...target, outcome, status: outcomeStatus(outcome, target.status) })
+  }
   const explore = CAMPAIGN_EXPLORE_LOG.exec(message)
   const built = explore === null ? ENSEMBLE_LOG.exec(message) : null
   const skipped = explore === null && built === null ? NO_ENSEMBLE_LOG.exec(message) : null
@@ -789,7 +828,13 @@ function onToolResult(
     const status: LoopStatus = failed
       ? 'failed'
       : outcome === 'failed' ? 'failed' : outcome === 'blocked' ? 'blocked' : outcome === 'aborted' ? 'cancelled' : 'completed'
-    next = updateRound(next, binding.roundId, round => ({ ...round, status, endedAt: time }))
+    const recorded = failed ? undefined : roundOutcome(outcome)
+    next = updateRound(next, binding.roundId, round => ({
+      ...round,
+      status,
+      endedAt: time,
+      ...(recorded === undefined || round.outcome !== undefined ? {} : { outcome: recorded }),
+    }))
   }
 
   if (binding.purposes.includes('round-begin')) {
@@ -879,10 +924,14 @@ function applyPayload(
     case 'round-end': {
       const outcome = str(payload['outcome'])
       const status: LoopStatus = outcome === 'failed' ? 'failed' : outcome === 'blocked' ? 'blocked' : 'completed'
+      const recorded = roundOutcome(outcome)
+      const reason = str(payload['outcome_reason'])
       return updateRound(state, roundId, round => ({
         ...round,
         endedAt: time,
         status,
+        ...(recorded === undefined ? {} : { outcome: recorded }),
+        ...(reason === undefined ? {} : { outcomeReason: clip(reason, MAX_SUMMARY_CHARS) }),
       }))
     }
     case 'decide': {

@@ -26,14 +26,8 @@ export interface CampaignNavigation {
 }
 
 /**
- * Round label: the `sagent` round id once known, else its position.
- * @param round - the round.
- * @param index - zero-based position among campaign rounds.
- * @param t - translator.
- * @returns the label.
- */
-/**
- * Tags for a round's search strategy and ensemble: an explore round after a plateau, and the blend it built or skipped.
+ * Tags for a round's outcome, search strategy, and ensemble: what the round close recorded, an explore round after a
+ * plateau, and the blend it built or skipped.
  * @param round - the campaign round.
  * @param t - locale translator.
  * @param className - tag class of the surface.
@@ -43,6 +37,9 @@ export function RoundTags({ round, t, className }: { round: LoopRound; t: Resear
   const ensemble = round.ensemble
   return (
     <>
+      {round.outcome === undefined
+        ? null
+        : <span className={className} data-outcome={round.outcome} title={round.outcomeReason}>{t(`campaign.round.outcome.${round.outcome}`)}</span>}
       {round.strategy === 'explore'
         ? <span className={className} data-tag="explore" title={round.strategyReason}>{t('campaign.round.explore')}</span>
         : null}
@@ -59,6 +56,22 @@ export function RoundTags({ round, t, className }: { round: LoopRound; t: Resear
   )
 }
 
+/**
+ * Whether the outcome tag stands in for the status text: a settled round with a recorded outcome.
+ * @param round - the campaign round.
+ * @returns true when the header shows the outcome instead of the status.
+ */
+export function showsOutcome(round: LoopRound): boolean {
+  return round.outcome !== undefined && round.status !== 'running' && round.status !== 'pending'
+}
+
+/**
+ * Round label: the `sagent` round id once known, else its position.
+ * @param round - the round.
+ * @param index - zero-based position among campaign rounds.
+ * @param t - translator.
+ * @returns the label.
+ */
 export function campaignRoundLabel(round: LoopRound, index: number, t: ResearchTranslate): string {
   return round.roundId ?? t('campaign.round.position', { number: index + 1 })
 }
@@ -100,7 +113,7 @@ export function CampaignRoundSection({
         <code className="rl-round-id">{label}</code>
         {round.mode === undefined ? null : <span className="rl-tag">{round.mode}</span>}
         <RoundTags round={round} t={t} className="rl-tag" />
-        <span className="rl-muted">{t(`status.${round.status}`)}</span>
+        {showsOutcome(round) ? null : <span className="rl-muted">{t(`status.${round.status}`)}</span>}
         {experiments.length > 1 || experiments[0]?.hypothesisId !== undefined
           ? <span className="rl-muted">{t('campaign.round.experiments', { count: String(experiments.length) })}</span>
           : null}

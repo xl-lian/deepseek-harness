@@ -176,6 +176,8 @@ const roundSchema = z.object({
   mode: z.string().optional(),
   strategy: z.enum(['exploit', 'explore']).optional(),
   strategyReason: z.string().optional(),
+  outcome: z.enum(['improved', 'no_change', 'failed', 'blocked', 'aborted']).optional(),
+  outcomeReason: z.string().optional(),
   ensemble: ensembleSchema.optional(),
   status: statusSchema,
   startedAt: z.number().optional(),
