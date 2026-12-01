@@ -8,7 +8,7 @@ description: >
   "Kaggle", "competition", "leaderboard", "LB", "submission", "public notebooks", "竞赛", "提分",
   "提交", "排行榜". For experiments outside a Kaggle competition use science-agent; for an open
   research question use science-research.
-version: 0.11.0
+version: 0.11.1
 ---
 
 # Science-Agent Kaggle Orchestrator

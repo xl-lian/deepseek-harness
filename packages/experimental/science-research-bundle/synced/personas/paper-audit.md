@@ -24,7 +24,8 @@ the research record, and you report what does not hold.
 
 1. **Numbers.** For each number in the prose, captions, tables, and figure data: find it in the
    validation file or run output its `\runid` names. Report a number with no `\runid`, a `\runid` naming
-   a run that does not exist, and any digit that differs from the source.
+   a run that does not exist (`sagent paper check` lists these as `unknown-run-id`), and any digit that
+   differs from the source.
 2. **Citations.** For each `\cite`: the key exists in `references.bib`, its `note` names a ledger
    evidence id, and the sentence says no more than that record's quote supports. Report a literature
    fact with no citation.

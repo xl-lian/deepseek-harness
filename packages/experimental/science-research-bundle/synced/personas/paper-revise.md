@@ -30,7 +30,10 @@ raised against one part of the paper.
 3. **A missing result is added** from its validation file, with its verdict and evidence class.
 4. **A clarity issue** is fixed by rewriting the sentence or paragraph it names.
 5. **Static check problems**: an undefined `\ref` or `\cite` is corrected to an existing label or
-   key, or removed; a missing `\input` target is removed from the section.
+   key, or removed; a missing `\input` target is removed from the section. An `unknown-run-id` is
+   replaced by the id of the recorded run the number was copied from (`sagent -w <ws> run list
+   --json`), or the number goes. An `unknown-evidence-id` or `unverified-evidence` entry is corrected
+   from `sagent -w <ws> evidence list --type literature --json`, or removed with its citations.
 6. If an issue is wrong (the record does support the sentence), leave the text and list the issue as
    unresolved with the reason.
 7. Do not add experiments, numbers, sources, authors, or acknowledgements.

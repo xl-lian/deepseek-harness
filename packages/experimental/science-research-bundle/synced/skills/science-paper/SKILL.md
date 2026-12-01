@@ -10,7 +10,7 @@ description: >
   research done in a science-agent workspace. Triggers include "write a paper", "draft the
   manuscript", "turn this into a paper", "arXiv", "写论文", "写成论文", "论文初稿", "修改论文".
   The research itself is the science-research skill.
-version: 0.11.0
+version: 0.11.1
 ---
 
 # Science-Agent Paper Writing
@@ -33,7 +33,7 @@ Each node is an agent whose instructions are `plugin/agents/paper-<node>.md`. Th
 judgment: what the paper claims, how a figure shows it, whether a sentence overstates its evidence.
 The workflow only sequences nodes and enforces caps. Code only creates the files, lists static
 problems (undefined citations and references, missing files, bibliography entries with no ledger
-evidence id), and compiles.
+evidence id, and `\runid` tags or evidence ids the ledger does not hold), and compiles.
 
 ## DeepSeek Harness runtime
 

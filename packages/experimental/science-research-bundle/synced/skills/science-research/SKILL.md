@@ -11,7 +11,7 @@ description: >
   "investigate", "study", "find out why", "test the hypothesis", "new method", "literature and
   experiments", "研究", "调研并做实验", "探索", "验证假设", "继续研究". For a Kaggle competition use
   science-agent-kaggle; for a fixed scorer (packing, optimization) or equation discovery use science-agent.
-version: 0.11.0
+version: 0.11.1
 ---
 
 # Science-Agent Research Loop
