@@ -1,10 +1,14 @@
 /**
  * Scoped styles for the research loop surfaces in the lab-notebook style:
  * graph-paper ground, serif section heads, ruled tables, tabular numerals, and
- * monospace ids. Colors come from the web client's alias tokens, which the
- * notebook theme layer sets for light and dark modes. Verdicts always pair a
- * color with a text label.
+ * monospace ids. Colors come from the web client's alias tokens and the
+ * notebook hue tokens, which the notebook theme layer sets for light and dark
+ * modes. Each kind of Notebook section carries one hue on its left edge:
+ * research runs sage, campaign rounds coral, paper drafts lilac, and activity
+ * mist. Verdicts always pair a color with a text label.
  */
+
+import { NOTEBOOK_HUE_TOKENS } from './theme.ts'
 
 const SERIF = 'var(--dsw-font-markdown-h3-font-family, "Iowan Old Style", Palatino, "Songti SC", Georgia, serif)'
 const INK = 'var(--dsw-alias-label-primary, #222222)'
@@ -14,21 +18,30 @@ const RULE = 'var(--dsw-alias-border-l2, #e0e0dd)'
 const RULE_FAINT = 'var(--dsw-alias-border-l1, #e8e8e6)'
 const SURFACE = 'var(--dsw-alias-bg-layer-1, #ffffff)'
 const SUNKEN = 'var(--dsw-alias-bg-layer-2, #f4f4f3)'
-const ACCENT = 'var(--dsw-alias-brand-primary, #3d5a40)'
-const WASH = 'var(--dsw-alias-state-business-tertiary, #e1e8d4)'
-const OK = 'var(--dsw-alias-state-success-primary, #557a2f)'
+const ACCENT = 'var(--dsw-alias-brand-primary, #ae5233)'
+const OK = 'var(--dsw-alias-state-success-primary, #5e7355)'
 const WARN = 'var(--dsw-alias-state-warn-primary, #9a6408)'
-const BAD = 'var(--dsw-alias-state-error-primary, #b0412e)'
+const BAD = 'var(--dsw-alias-state-error-primary, #b91c1c)'
 const IDLE = 'var(--dsw-alias-state-idle-primary, #9d9d99)'
+const CORAL = `var(${NOTEBOOK_HUE_TOKENS.coral}, #ae5233)`
+const SAGE = `var(${NOTEBOOK_HUE_TOKENS.sage}, #5e7355)`
+const MIST = `var(${NOTEBOOK_HUE_TOKENS.mist}, #58707d)`
+const LILAC = `var(${NOTEBOOK_HUE_TOKENS.lilac}, #78658d)`
+/** Work in progress: running dots, stage steps, ring nodes, and flowing arcs. */
+const RUN = MIST
+const RUN_WASH = `var(${NOTEBOOK_HUE_TOKENS.mistWash}, #ecf3f6)`
 
 const STYLES = `
 .rl-sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .rl-mark-page{fill:${SURFACE};stroke:${ACCENT};stroke-width:2.5}
 .rl-mark-rule{stroke:${RULE};stroke-width:2;stroke-linecap:round;fill:none}
-.rl-mark-ring{fill:none;stroke:${ACCENT};stroke-width:2.6}
-.rl-mark-arrow{fill:none;stroke:${ACCENT};stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
-.rl-mark-bead{fill:${ACCENT}}
-.rl-mark-bead-lead{fill:${OK}}
+.rl-mark-ring{fill:none;stroke:${INK3};stroke-width:2.6}
+.rl-mark-arrow{fill:none;stroke:${INK3};stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.rl-mark-bead{fill:${INK3}}
+.rl-mark-bead[data-hue="coral"]{fill:${CORAL}}
+.rl-mark-bead[data-hue="sage"]{fill:${SAGE}}
+.rl-mark-bead[data-hue="mist"]{fill:${MIST}}
+.rl-mark-bead[data-hue="lilac"]{fill:${LILAC}}
 .rl-hero-mark{display:inline-flex;align-items:center;justify-content:center}
 .rl-wordmark{display:inline-flex;flex-direction:column;justify-content:center;gap:2px;font-family:${SERIF};line-height:1;white-space:nowrap}
 .rl-wordmark-main{color:${INK};font-size:15px;font-weight:600}
@@ -37,7 +50,8 @@ const STYLES = `
   background-image:linear-gradient(${RULE_FAINT} 1px,transparent 1px),linear-gradient(90deg,${RULE_FAINT} 1px,transparent 1px);background-size:24px 24px;background-position:-1px -1px}
 .rl-view>*{flex-shrink:0}
 .rl-notebook,.rl-run,.rl-card{background:${SURFACE};border:1px solid ${RULE};border-radius:10px}
-.rl-notebook{padding:14px 16px;display:flex;flex-direction:column;gap:8px;border-left:3px solid ${ACCENT}}
+.rl-notebook{position:relative;overflow:hidden;padding:17px 16px 14px;display:flex;flex-direction:column;gap:8px}
+.rl-notebook::before{content:"";position:absolute;inset:0 0 auto 0;height:3px;background:linear-gradient(90deg,${CORAL} 0 25%,${SAGE} 25% 50%,${MIST} 50% 75%,${LILAC} 75% 100%)}
 .rl-notebook-head,.rl-run-head,.rl-round-head,.rl-card-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .rl-notebook-title,.rl-run-title,.rl-round-title{margin:0;font-family:${SERIF};font-weight:600;color:${INK}}
 .rl-notebook-title{font-size:17px}
@@ -56,18 +70,22 @@ const STYLES = `
 .rl-path,.rl-round-id,.rl-exp-id,.rl-runs .rl-link{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
 .rl-path{color:${INK3};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .rl-muted{color:${INK3};font-size:13px;margin:0}
-.rl-run{padding:14px 16px;display:flex;flex-direction:column;gap:14px}
-.rl-phase{font-size:12px;color:${ACCENT};background:${WASH};border-radius:999px;padding:1px 8px}
+.rl-run{padding:14px 16px;display:flex;flex-direction:column;gap:14px;border-left:3px solid ${SAGE}}
+.rl-run.rl-campaign{border-left-color:${CORAL}}
+.rl-run.rl-paper{border-left-color:${LILAC}}
+.rl-run.rl-activity{border-left-color:${MIST}}
+.rl-phase{font-size:12px;color:${RUN};background:${RUN_WASH};border-radius:999px;padding:1px 8px}
 .rl-elapsed{margin-left:auto;font-size:12px;color:${INK3}}
 .rl-round{border-top:1px solid ${RULE};padding-top:12px;display:flex;flex-direction:column;gap:10px}
 .rl-round-id{color:${INK3}}
 .rl-tag{font-size:11px;color:${INK3};border:1px solid ${RULE};border-radius:999px;padding:0 6px}
+.rl-tag[data-tag="explore"],.rlc-mode[data-tag="explore"]{color:${LILAC};border-color:${LILAC}}
 .rl-rail{list-style:none;display:flex;gap:4px;margin:0 0 0 auto;padding:0;flex-wrap:wrap}
 .rl-rail[data-compact="true"]{margin:0}
 .rl-rail-step{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:${INK3};padding:2px 8px 2px 3px;border-radius:999px;border:1px solid ${RULE}}
 .rl-rail-index{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;font-size:10px;background:${SUNKEN};color:${INK3}}
-.rl-rail-step[data-status="running"]{color:${ACCENT};border-color:${ACCENT}}
-.rl-rail-step[data-status="running"] .rl-rail-index{background:${ACCENT};color:var(--dsw-alias-label-primary-inverted,#fff)}
+.rl-rail-step[data-status="running"]{color:${RUN};border-color:${RUN}}
+.rl-rail-step[data-status="running"] .rl-rail-index{background:${RUN};color:var(--dsw-alias-label-primary-inverted,#fff)}
 .rl-rail-step[data-status="completed"]{color:${INK2}}
 .rl-rail-step[data-status="completed"] .rl-rail-index{background:${OK};color:var(--dsw-alias-label-primary-inverted,#fff)}
 .rl-rail-step[data-status="failed"]{color:${BAD};border-color:${BAD}}
@@ -79,7 +97,7 @@ const STYLES = `
 .rl-section-title{margin:0;display:flex;align-items:center;gap:6px;font-family:${SERIF};font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:${INK2}}
 .rl-section p{margin:0;font-size:13px;line-height:1.5}
 .rl-dot{display:inline-block;flex:none;width:8px;height:8px;border-radius:50%;background:${IDLE}}
-.rl-dot[data-status="running"]{background:${ACCENT};box-shadow:0 0 0 3px ${WASH};animation:rl-pulse 1.4s ease-in-out infinite}
+.rl-dot[data-status="running"]{background:${RUN};box-shadow:0 0 0 3px ${RUN_WASH};animation:rl-pulse 1.4s ease-in-out infinite}
 .rl-dot[data-status="completed"]{background:${OK}}
 .rl-dot[data-status="failed"]{background:${BAD}}
 .rl-dot[data-status="cancelled"]{background:${WARN}}
@@ -142,7 +160,8 @@ button.rl-chip:hover{border-color:${ACCENT}}
 .rl-dock-title{font-family:${SERIF};font-weight:600;color:${INK}}
 .rl-dock-open{margin-left:auto;color:${ACCENT}}
 .rl-dock .rl-elapsed{margin-left:0}
-.rl-card{display:flex;flex-direction:column;gap:8px;padding:10px 12px;width:100%;box-sizing:border-box;border-left:3px solid ${ACCENT}}
+.rl-card{display:flex;flex-direction:column;gap:8px;padding:10px 12px;width:100%;box-sizing:border-box;border-left:3px solid ${SAGE}}
+.rl-card.rl-paper{border-left-color:${LILAC}}
 .rl-card-title{font-family:${SERIF};font-weight:600}
 .rl-card-open{margin-left:auto;font-size:12px}
 .rl-card-round{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
@@ -166,20 +185,20 @@ button.rl-chip:hover{border-color:${ACCENT}}
 .rlc-view-details-title::before{content:"\\00a7\\2009";color:${ACCENT};font-style:normal}
 .rlc-kv-row dt{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${INK3}}
 .rlc-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
-.rlc-card{display:flex;flex-direction:column;gap:10px;width:100%;min-width:0;box-sizing:border-box;padding:12px 14px;border:1px solid ${RULE};border-radius:8px;background:${SURFACE}}
+.rlc-card{display:flex;flex-direction:column;gap:10px;width:100%;min-width:0;box-sizing:border-box;padding:12px 14px;border:1px solid ${RULE};border-left:3px solid ${CORAL};border-radius:8px;background:${SURFACE}}
 .rlc-header{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
 .rlc-title{font-family:${SERIF};font-size:15px;font-weight:400}
 .rlc-round-id{font-size:12px;font-style:italic;color:${INK3}}
 .rlc-mode{font-size:12px;padding:0 6px;border-radius:999px;background:${SUNKEN}}
 .rlc-status{font-size:12px;opacity:.85}
-.rlc-running{font-size:12px;color:${ACCENT}}
+.rlc-running{font-size:12px;color:${RUN}}
 .rlc-elapsed{margin-left:auto;font-size:12px;opacity:.65}
 .rlc-stages{list-style:none;display:flex;align-items:flex-start;gap:0;margin:0;padding:0;overflow-x:auto}
 .rlc-stage{display:flex;align-items:center;gap:0;min-width:0;flex:1 1 0}
 .rlc-connector{display:block;width:12px;height:1px;background:${RULE};flex:none}
 .rlc-stage-button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;flex:1 1 auto;padding:6px 8px;border:1px solid transparent;border-radius:8px;background:transparent;color:inherit;cursor:pointer;text-align:left;font:inherit}
 .rlc-stage-button:focus-visible{outline:1px solid ${ACCENT};outline-offset:-1px}
-.rlc-stage[data-status="running"] .rlc-stage-button{border-color:${ACCENT};background:${SUNKEN}}
+.rlc-stage[data-status="running"] .rlc-stage-button{border-color:${RUN};background:${SUNKEN}}
 .rlc-stage-name{font-family:${SERIF};font-size:14px;font-weight:400;white-space:nowrap}
 .rlc-stage-role{font-size:11px;font-style:italic;color:${INK3};white-space:nowrap}
 .rlc-stage-count{font-size:11px;opacity:.75}
@@ -246,7 +265,7 @@ button.rl-chip:hover{border-color:${ACCENT}}
 .rlc-risks-block{font-size:12px}
 .rlc-error{font-size:12px;color:${BAD};margin:0;white-space:pre-wrap;word-break:break-word}
 .rlc-status-detail{margin:0;font-size:11px}
-@keyframes rlc-glow{0%,100%{box-shadow:0 0 0 0 transparent}50%{box-shadow:0 0 0 3px color-mix(in srgb, ${ACCENT} 12%, transparent)}}
+@keyframes rlc-glow{0%,100%{box-shadow:0 0 0 0 transparent}50%{box-shadow:0 0 0 3px color-mix(in srgb, ${RUN} 18%, transparent)}}
 .rlc-exp{display:flex;flex-direction:column;gap:8px;container-type:inline-size}
 .rlc-exp-title{display:flex;align-items:baseline;gap:8px;min-width:0;margin:0;font-size:13px;font-weight:400}
 .rlc-exp-title code{flex:none;white-space:nowrap;font-size:12px;color:${INK3}}
@@ -260,8 +279,8 @@ button.rl-chip:hover{border-color:${ACCENT}}
 .rlc-ring-arrow{fill:${RULE}}
 .rlc-ring-arc[data-flow="done"] .rlc-ring-line{stroke:${INK3}}
 .rlc-ring-arc[data-flow="done"] .rlc-ring-arrow{fill:${INK3}}
-.rlc-ring-arc[data-flow="flowing"] .rlc-ring-line{stroke:${ACCENT};stroke-dasharray:6 6;animation:rlc-ring-flow 1s linear infinite}
-.rlc-ring-arc[data-flow="flowing"] .rlc-ring-arrow{fill:${ACCENT}}
+.rlc-ring-arc[data-flow="flowing"] .rlc-ring-line{stroke:${RUN};stroke-dasharray:6 6;animation:rlc-ring-flow 1s linear infinite}
+.rlc-ring-arc[data-flow="flowing"] .rlc-ring-arrow{fill:${RUN}}
 .rlc-ring-arc[data-closing="true"] .rlc-ring-line{stroke-dasharray:3 5}
 .rlc-ring-repair .rlc-ring-line{stroke:${WARN};stroke-dasharray:5 4}
 .rlc-ring-repair .rlc-ring-arrow{fill:${WARN}}
@@ -277,13 +296,13 @@ button.rl-chip:hover{border-color:${ACCENT}}
 .rlc-ring-node{width:100%;height:100%;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:4px 7px;border-radius:6px;border:1px solid ${RULE};background:${SURFACE};color:inherit;font:inherit;text-align:left;cursor:pointer;overflow:hidden;transition:border-color .15s ease,background-color .15s ease}
 .rlc-ring-node:focus-visible{outline:1px solid ${ACCENT};outline-offset:2px}
 .rlc-ring-node[data-status="pending"]{border-style:dashed}
-.rlc-ring-node[data-status="running"]{border-color:${ACCENT};animation:rlc-glow 2s ease-in-out infinite}
+.rlc-ring-node[data-status="running"]{border-color:${RUN};animation:rlc-glow 2s ease-in-out infinite}
 .rlc-ring-node[data-status="failed"],.rlc-ring-node[data-status="blocked"]{border-color:${BAD}}
 .rlc-ring-node[data-shared="true"]{opacity:.72}
 .rlc-ring-node[aria-pressed="true"]{opacity:1;border-color:${INK3};background:${SUNKEN}}
 .rlc-ring-node-head{display:flex;align-items:center;gap:4px;min-width:0}
 .rlc-ring-numeral{font-size:9px;letter-spacing:.1em;color:${INK3}}
-.rlc-ring-node[data-status="running"] .rlc-ring-numeral{color:${ACCENT}}
+.rlc-ring-node[data-status="running"] .rlc-ring-numeral{color:${RUN}}
 .rlc-ring-node-name{font-family:${SERIF};font-size:clamp(11px,3cqi,14px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .rlc-ring-node .rlc-verdict{margin-left:auto;font-size:9px;padding:0 4px}
 .rlc-ring-node-line{font-size:clamp(9px,2.2cqi,11px);line-height:1.3;opacity:.72;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -332,7 +351,7 @@ button.rl-chip:hover{border-color:${ACCENT}}
 .rlc-child-mark{flex:none;width:12px;text-align:center}
 .rlc-child-steps li[data-status="ok"] .rlc-child-mark{color:${OK}}
 .rlc-child-steps li[data-status="error"] .rlc-child-mark{color:${BAD}}
-.rlc-child-steps li[data-status="running"] .rlc-child-mark{color:${ACCENT}}
+.rlc-child-steps li[data-status="running"] .rlc-child-mark{color:${RUN}}
 .rlc-child-steps details > pre,.rlc-child-steps details > p{margin:2px 0 6px 18px}
 @media (max-width:640px){.rlc-stages{flex-direction:column;align-items:stretch;gap:4px}.rlc-connector{width:1px;height:8px;margin-left:12px}.rlc-stage{flex:0 0 auto;flex-direction:column;align-items:stretch}}
 @media (hover:hover){.rlc-stage-button:hover{background:${SUNKEN}}.rlc-member-actions button:hover{background:${SUNKEN}}.rlc-member-toggle:hover .rlc-member-label{text-decoration:underline;text-underline-offset:2px}.rlc-expand:hover{background:${SUNKEN}}.rlc-dock:hover{background:${SUNKEN}}.rlc-ring-node:hover{background:${SUNKEN}}.rlc-file:hover{background:${SUNKEN}}}

@@ -1,13 +1,16 @@
 /**
  * Research profile branding: a loop mark (five stage beads on a ring with an
- * arrowhead, over a ruled notebook page), the Science Agent · Research
- * wordmark, and the document title and favicon.
+ * arrowhead, over a ruled notebook page; four beads carry the notebook hues),
+ * the Science Agent · Research wordmark, and the document title and favicon.
  */
 
 import type { SidebarBrandMarkOwnerProps, SidebarBrandNameOwnerProps } from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type { HeroBrandMarkOwnerProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 
-const BEADS: readonly (readonly [number, number])[] = [[32, 15], [48.2, 26.7], [42, 45.8], [22, 45.8], [15.8, 26.7]]
+/** Bead centers clockwise from the top, each with its hue; the last bead stays neutral. */
+const BEADS: readonly (readonly [number, number, string | undefined])[] = [
+  [32, 15, 'coral'], [48.2, 26.7, 'sage'], [42, 45.8, 'mist'], [22, 45.8, 'lilac'], [15.8, 26.7, undefined],
+]
 
 /**
  * The loop mark; colors follow the active theme's ink and accent tokens.
@@ -25,7 +28,7 @@ export function LoopMark({ size, label, className }: {
       <path d="M12 52h40M12 44h6M46 44h6" className="rl-mark-rule" />
       <circle cx="32" cy="32" r="17" className="rl-mark-ring" />
       <path d="M41.8 18.6l4.6-1.2-.6 4.8" className="rl-mark-arrow" />
-      {BEADS.map(([x, y], index) => <circle key={index} cx={x} cy={y} r={index === 0 ? 4 : 3.2} className={index === 0 ? 'rl-mark-bead rl-mark-bead-lead' : 'rl-mark-bead'} />)}
+      {BEADS.map(([x, y, hue], index) => <circle key={index} cx={x} cy={y} r={index === 0 ? 4 : 3.2} className="rl-mark-bead" data-hue={hue} />)}
     </svg>
   )
 }
@@ -87,7 +90,7 @@ export function brandOccupants(words: () => BrandWords): BrandOccupants {
 }
 
 const FAVICON = `data:image/svg+xml,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="3" y="3" width="58" height="58" rx="14" fill="#fafaf9" stroke="#3d5a40" stroke-width="2.5"/><circle cx="32" cy="32" r="17" fill="none" stroke="#3d5a40" stroke-width="3"/><circle cx="32" cy="15" r="5" fill="#3d5a40"/><circle cx="48.2" cy="26.7" r="4" fill="#557a2f"/><circle cx="42" cy="45.8" r="4" fill="#3d5a40"/><circle cx="22" cy="45.8" r="4" fill="#3d5a40"/><circle cx="15.8" cy="26.7" r="4" fill="#3d5a40"/></svg>',
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="3" y="3" width="58" height="58" rx="14" fill="#fafaf9" stroke="#d77657" stroke-width="2.5"/><circle cx="32" cy="32" r="17" fill="none" stroke="#82827f" stroke-width="3"/><circle cx="32" cy="15" r="5" fill="#d77657"/><circle cx="48.2" cy="26.7" r="4" fill="#819778"/><circle cx="42" cy="45.8" r="4" fill="#a6bac5"/><circle cx="22" cy="45.8" r="4" fill="#b6a7c8"/><circle cx="15.8" cy="26.7" r="4" fill="#82827f"/></svg>',
 )}`
 
 /**

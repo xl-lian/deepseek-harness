@@ -221,7 +221,7 @@ export function PaperCardBody({ view, runId, openNotebook, t }: {
   const lastAudit = run.audits[run.audits.length - 1]
   const built = compileText(run, t)
   return (
-    <article className="rl-card" data-status={run.status}>
+    <article className="rl-card rl-paper" data-status={run.status}>
       <header className="rl-card-head">
         <StatusMark status={run.status} t={t} />
         <span className="rl-card-title">{t('paper.title')}</span>
