@@ -2,7 +2,7 @@
  * Browser half of the notebook UI: registers the Chat card Definitions for
  * research runs, campaign rounds, and paper runs, the notebook view tab, the
  * dock, the right-Sidebar notebook tab, locale dictionaries, scoped styles, the
- * lab-notebook theme layer, and the brand.
+ * lab-notebook theme layers with the scenario accent, and the brand.
  */
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
@@ -42,6 +42,7 @@ export const inject = [
   'sidebarRightTabs',
   'slots',
   'sessions',
+  'uiSession',
   'locale',
   'theme',
 ]

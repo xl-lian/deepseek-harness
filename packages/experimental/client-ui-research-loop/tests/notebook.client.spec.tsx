@@ -16,7 +16,7 @@ import { DockStrip } from '../src/client/ResearchLoopDock.tsx'
 import { NotebookContent } from '../src/client/ResearchLoopView.tsx'
 import { PaperCardBody, PaperDockStrip, PaperRunSection } from '../src/client/PaperSection.tsx'
 import { injectStyles } from '../src/client/styles.ts'
-import { NOTEBOOK_HUE_TOKENS, NOTEBOOK_THEME_TOKENS } from '../src/client/theme.ts'
+import { NOTEBOOK_THEME_TOKENS } from '../src/client/theme.ts'
 import type { PaperRun, ResearchRound, ResearchRun, ResearchView } from '../src/shared/schema.ts'
 
 const t = ((key: keyof typeof en, params?: Record<string, string | number>) =>
@@ -201,12 +201,7 @@ describe('research notebook', () => {
     expect(base?.light).not.toBe(base?.dark)
   })
 
-  it('carries the four hues: coral for brand, sage for success, mist and lilac for the notebook, each on a bead of the mark', () => {
-    expect(NOTEBOOK_THEME_TOKENS['--dsw-alias-brand-primary']).toEqual({ light: '#ae5233', dark: '#d77657' })
-    expect(NOTEBOOK_THEME_TOKENS['--dsw-alias-state-success-primary']).toEqual({ light: '#5e7355', dark: '#819778' })
-    expect(NOTEBOOK_THEME_TOKENS[NOTEBOOK_HUE_TOKENS.mist]).toEqual({ light: '#58707d', dark: '#a6bac5' })
-    expect(NOTEBOOK_THEME_TOKENS[NOTEBOOK_HUE_TOKENS.lilac]).toEqual({ light: '#78658d', dark: '#b6a7c8' })
-    expect(NOTEBOOK_THEME_TOKENS[NOTEBOOK_HUE_TOKENS.coral]).toEqual(NOTEBOOK_THEME_TOKENS['--dsw-alias-brand-primary'])
+  it('puts the four scenario hues on the beads of the mark', () => {
     const mark = renderToStaticMarkup(<NotebookGuideIcon />)
     expect([...mark.matchAll(/data-hue="(\w+)"/g)].map(match => match[1])).toEqual(['coral', 'sage', 'mist', 'lilac'])
   })

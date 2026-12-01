@@ -1,6 +1,7 @@
 /**
  * Research profile branding: a loop mark (five stage beads on a ring with an
- * arrowhead, over a ruled notebook page; four beads carry the notebook hues),
+ * arrowhead, over a ruled notebook page; four beads carry the scenario hues, and the page edge
+ * the current scenario's accent),
  * the Science Agent · Research wordmark, and the document title and favicon.
  */
 
@@ -90,7 +91,7 @@ export function brandOccupants(words: () => BrandWords): BrandOccupants {
 }
 
 const FAVICON = `data:image/svg+xml,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="3" y="3" width="58" height="58" rx="14" fill="#fafaf9" stroke="#d77657" stroke-width="2.5"/><circle cx="32" cy="32" r="17" fill="none" stroke="#82827f" stroke-width="3"/><circle cx="32" cy="15" r="5" fill="#d77657"/><circle cx="48.2" cy="26.7" r="4" fill="#819778"/><circle cx="42" cy="45.8" r="4" fill="#a6bac5"/><circle cx="22" cy="45.8" r="4" fill="#b6a7c8"/><circle cx="15.8" cy="26.7" r="4" fill="#82827f"/></svg>',
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="3" y="3" width="58" height="58" rx="14" fill="#fafaf9" stroke="#82827f" stroke-width="2.5"/><circle cx="32" cy="32" r="17" fill="none" stroke="#82827f" stroke-width="3"/><circle cx="32" cy="15" r="5" fill="#d77657"/><circle cx="48.2" cy="26.7" r="4" fill="#819778"/><circle cx="42" cy="45.8" r="4" fill="#a6bac5"/><circle cx="22" cy="45.8" r="4" fill="#b6a7c8"/><circle cx="15.8" cy="26.7" r="4" fill="#82827f"/></svg>',
 )}`
 
 /**

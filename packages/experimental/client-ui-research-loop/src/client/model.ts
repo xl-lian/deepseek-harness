@@ -227,6 +227,26 @@ export function notebookTimeline(view: ResearchView): TimelineEntry[] {
   return entries.sort((left, right) => startOf(left) - startOf(right))
 }
 
+/** The four notebook scenarios; each colors the accent with its hue. `general` is a Session with no loop yet. */
+export type NotebookScenario = 'research' | 'campaign' | 'paper' | 'general'
+
+const SCENARIO_OF: Readonly<Record<TimelineEntry['kind'], NotebookScenario>> = { research: 'research', campaign: 'campaign', paper: 'paper' }
+
+function entryStatus(entry: TimelineEntry): string {
+  return entry.kind === 'campaign' ? entry.round.status : entry.run.status
+}
+
+/**
+ * The scenario a view is in: the kind of its latest running timeline entry, else of its latest entry.
+ * @param view - the notebook view.
+ * @returns `research`, `campaign`, or `paper`, or `general` when the Session has run none of them.
+ */
+export function scenarioOf(view: ResearchView): NotebookScenario {
+  const timeline = notebookTimeline(view)
+  const entry = [...timeline].reverse().find(candidate => entryStatus(candidate) === 'running') ?? timeline[timeline.length - 1]
+  return entry === undefined ? 'general' : SCENARIO_OF[entry.kind]
+}
+
 /**
  * The campaign round the dock follows: the active round, else the latest, while it still needs attention.
  * @param view - the notebook view, if delivered.
