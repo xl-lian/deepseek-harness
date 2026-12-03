@@ -10,7 +10,7 @@ description: >
   "symbolic regression", "pinned scorer", "跑实验", "继续实验", "接着跑", "跑到目标". For Kaggle intake and
   submissions use science-agent-kaggle; for an open research question in any field use
   science-research, which runs the prompt-driven research-loop workflow.
-version: 0.11.1
+version: 0.14.0
 ---
 
 # Science-Agent Campaign Orchestrator
@@ -39,6 +39,12 @@ You are running inside the DeepSeek Harness (dsh), not Claude Code. The runtime 
   `workflow({name: "<X>", args})` with the same args minus `agentPrefix`, `useAgentTypes`,
   `roundWorkflow`, and `roundScriptPath`. The profile saves the bundle's workflows by name, so the
   script itself never enters your context.
+- **Review cards.** Pass `attended: true` while the user is present; leave it out when they ask for an
+  unattended or overnight run. The user's autonomy level, which they set on the campaign card, decides
+  which gates pause (plan, hypotheses, results, failure). A paused campaign appears to the user as a review
+  card. Their decision reaches you as a message that names the review and has already been recorded with
+  `sagent review decide`; then call `workflow({name: "science-campaign", args})` with the same args plus
+  `resume: {reviewId: "<review id>"}`. Record a decision yourself only when the user states it in chat.
 
 ## Non-negotiables
 
@@ -144,6 +150,69 @@ What the campaign does (all control decisions are `sagent` JSON):
 Stop rules (`sagent campaign check`): `target_metric`, `max_rounds`, `no_improvement_rounds`,
 `consecutive_failed_rounds`, `consecutive_blocked_rounds`, `deadline`, `max_usd`, plus `ledger_tampered` / `objective_not_locked`
 (blocking). Report which rule fired.
+
+### Review gates
+
+While the user is present, add `attended: true` to the campaign args: the campaign then pauses at the gates
+of the workspace's autonomy level (`sagent campaign autonomy --json`; the user sets it with `--set`):
+`auto` none, `checkpoints` hypotheses and failure (the default), `every-stage` all four. The same level
+also gates the research loop's plan (`experiments`) and the paper's `outline`; each workflow pauses only on its
+own gates. `gates: [...]` names them explicitly instead. Never pass `attended` or gates for an unattended or
+benchmark run: a gated round waits for a person. Submission is never a gate; it stays `sagent approve` in a
+terminal.
+
+- `plan`: before a round runs, the campaign records its mode, strategy, budget, and work slots with
+  `sagent review open --gate plan` and returns `{paused: true, review}`. The user may switch exploit/explore,
+  lower `max_runs` or `run_timeout_s` (never above the plan), change `max_hypotheses`, and leave a `hint`
+  the scout and proposers read.
+- `hypotheses`: after the proposers, the round records the pool with `sagent review open --gate hypotheses`
+  (code marks its default selection) and the campaign returns paused without closing the round. Show the
+  user `review.proposals` (key, statement, prediction, code_selected) and ask what to run.
+- `results`: after verification and before round close, `review.results` lists the verified candidates
+  code would choose from (verdict, trust, levels, warnings) and the runs already eliminated. The user may
+  exclude candidates, each with a reason; exclusion only removes candidates, and a failed run is never one.
+- `failure`: a round that could not start (`scout-blocked`, `no-hypotheses`, `registration-failed`) records
+  `review.failure` with the stages it may be retried from and `tune` (the lenses and proposal count a retry
+  may change), and the campaign returns paused.
+
+When the user asks about an open review or wants help revising it, answer and record your proposed changes
+with `sagent review suggest <review_id> --file -`: for a hypotheses review
+`{"items": [{"key", "status"?, "fields"?}], "added": [...], "note"}`, for a failure review
+`{"action": "retry"|"skip"|"stop", "from", "hint", "overrides": {"max_hypotheses", "lenses"}, "note"}`, for a
+plan review `{"plan": {"strategy", "max_runs", ...}, "hint", "note"}`, for a results review
+`{"exclude": [{"run_id", "reason"}], "note"}`. A
+suggestion changes nothing; the user accepts it by deciding. Never decide the review or resume the workflow
+for a question.
+
+Record the user's decision, never your own preference, in one call:
+
+```bash
+sagent -w <ws> review decide <review_id> --file - --json <<'SA_JSON'
+{"action": "approve", "items": [{"key": "p1", "status": "approved", "fields": {"statement": "<edited text>"}},
+  {"key": "p2", "status": "rejected"}, {"key": "p3", "status": "deferred"}],
+ "added": [{"statement": "<the user's own idea>", "falsifiable_prediction": "<...>"}], "note": "<why>"}
+SA_JSON
+```
+
+A plan review takes `approve` (with optional `plan` changes and `hint`) or `stop`; a hypotheses review takes
+`approve` (list every key once; approved plus added fit `max_candidates`) or `stop`; a results review takes
+`approve` or `stop` (the round closes either way, with any `exclude` entries left out of the decision); a
+failure review takes `retry` (with `from`, an optional `hint` the retried stage reads, and optional
+`overrides` from `tune`; lenses need `from` scout or hypotheses), `skip` (end this round and continue), or
+`stop`. Then call the same campaign workflow with the same args plus
+`resume: {reviewId: "<review_id>"}`: it continues that round instead of beginning a new campaign.
+`sagent review list --status open --json` shows what waits. A paused round is never reaped as idle.
+
+### Standing guidance
+
+`sagent guidance show --json` lists the guidance the user adopted and `patterns`: edits the user kept making in
+their review decisions (proposals of one lens or design they rejected, a field they kept rewriting, candidates
+they excluded for the same warning), each with a proposed line of guidance and the reviews it comes from. When
+patterns are listed, mention them to the user; only the user adopts one (`sagent guidance add --pattern <id>
+[--text <their wording>]`), writes their own (`guidance add --text`), dismisses a pattern (`guidance dismiss`),
+or retires guidance (`guidance retire`). Never run these yourself. Adopted guidance reaches the scout and
+proposers through the campaign's briefing and every research-loop node through `research open-round`; it never
+changes budgets, selection, or verification.
 
 ## Single round
 

@@ -15,6 +15,15 @@ const MAX_EXPERIMENTS = posInt(A.maxExperiments, 3)
 const MAX_DEBUG = A.maxDebugAttempts === 0 ? 0 : posInt(A.maxDebugAttempts, 2)
 const MAX_CHALLENGES = A.maxChallengePasses === 0 ? 0 : posInt(A.maxChallengePasses, 2)
 const MAX_PLAN_REVISIONS = A.maxPlanRevisions === 0 ? 0 : posInt(A.maxPlanRevisions, 1)
+// Review gate "experiments": with args.gates, or args.attended and a workspace autonomy level that names it, a round
+// pauses after its plan for the user's review (`sagent review`) and the loop returns paused. args.resume = {reviewId}
+// continues that round once the review is decided. An unattended loop never pauses.
+const SAFE_ID = /^[A-Za-z0-9_.-]+$/
+const EXPLICIT_GATES = Array.isArray(A.gates) ? A.gates.filter((g) => g === 'experiments') : null
+const READ_AUTONOMY = !EXPLICIT_GATES && A.attended === true
+let PLAN_GATE = !!(EXPLICIT_GATES && EXPLICIT_GATES.length)
+const RESUME_ID = A.resume && typeof A.resume.reviewId === 'string' && SAFE_ID.test(A.resume.reviewId) ? A.resume.reviewId : null
+const MAX_REVIEWED = 12
 const RUN_TIMEOUT = posInt(A.runTimeoutSec, 600)
 const ROUND_TOKENS = posInt(A.perRoundTokenEstimate, 500000)
 const PREFIX = A.agentPrefix == null ? 'science-agent:' : A.agentPrefix
@@ -35,6 +44,8 @@ const shellQuote = (text) => `'${String(text).replace(/'/g, `'\\''`)}'`
 const clip = (value, limit) => typeof value === 'string' ? (value.length <= limit ? value : value.slice(0, limit) + '…') : null
 const slug = (value, fallback) => String(value || '').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || fallback
 const plain = (value) => JSON.parse(JSON.stringify(value === undefined ? null : value, (k, v) => (v === undefined ? null : v)))
+// One line without backslashes or double quotes, so the JSON a clerk copies into a heredoc holds no backslash.
+const flat = (value, limit) => (clip(String(value == null ? '' : value).replace(/\s+/g, ' ').trim(), limit) || '').replace(/\\/g, '/').replace(/"/g, "'")
 const hasBudget = () => typeof budget !== 'undefined' && budget && budget.total
 const spentNow = () => (typeof budget !== 'undefined' && budget && budget.spent ? budget.spent() : null)
 
@@ -89,6 +100,15 @@ const withPersona = (name, prompt) => PERSONAS[name] + '\n\n---\n\n' + prompt
 
 // ---------------------------------------------------------------- calling nodes
 
+// Standing guidance the user adopted (`sagent guidance`), which open-round reports, and the user's review of the plan.
+const standingLines = (R) => {
+  const guidance = (Array.isArray(R.guidance) ? R.guidance : []).filter((g) => typeof g === 'string' && g).slice(0, 20)
+  return guidance.length ? `\nStanding guidance the user adopted (follow it unless it conflicts with your prompt's rules):\n${guidance.map((g) => `- ${clip(g, 500)}`).join('\n')}` : ''
+}
+const reviewLines = (R) => R.reviewed
+  ? `\nThe user reviewed this round's plan before any run (review ${R.reviewed.reviewId}); this round's plan ends with their version, which holds where it differs.${R.reviewed.hint ? `\nThe user's note for this round: ${JSON.stringify(R.reviewed.hint)}` : ''}`
+  : ''
+
 // A node's behavior is its prompt (plugin/agents/research-<name>.md). This message carries context only.
 const node = (name, R, details, schema, opts) => agent(withPersona(`research-${name}`, `You are the research-${name} node of a science-agent research loop.
 If your instructions are not the research-${name} node prompt, first run \`${cmd(`research prompt research-${name}`)}\` and follow it.
@@ -106,7 +126,7 @@ Files, relative to the workspace:
 - this round's plan: ${R.files.round_plan}
 - experiments directory: ${R.files.experiments_dir}
 - validation directory: ${R.files.validation_dir}${R.files.previous_round_dir ? `\n- previous round directory: ${R.files.previous_round_dir}` : ''}${R.registeredPlan ? `\n- registered plan (snapshot taken when the plan was registered, before any run; if this round's plan.md differs, judge by this): ${R.registeredPlan.cas_path} (sha256 ${String(R.registeredPlan.sha256).slice(0, 12)}); registered experiment ids: ${R.registeredPlan.experiments.join(', ') || 'none'}; label every run <id> or <id>-<suffix>` : ''}
-Run time limit per run: ${RUN_TIMEOUT} seconds
+Run time limit per run: ${RUN_TIMEOUT} seconds${standingLines(R)}${reviewLines(R)}
 ${details ? `\n${details}\n` : ''}
 Record what you write with: ${cmd(`research record --round ${R.round_id} --node ${name} --file <path>`)}
 Return only the structured result.`), {
@@ -209,6 +229,38 @@ const closeRound = async (R, i, decision, reason, spent, openNext) => {
   log(`Round ${R.number}: closing with the next-step result failed (${out.error}); closing without it. Not in the ledger: ${entries.map((e) => e.label).join(', ')}.`)
   R.unsaved.push(...entries.map((e) => e.label))
   return twice(`close-${i + 1}-plain`, 'Next step', cmd(`${base} --json`))
+}
+
+// ---------------------------------------------------------------- the user's review of a round's plan
+
+// Record the planned experiments as an experiments review; the round waits until the user decides it.
+const openPlanReview = async (R, plan, experiments) => {
+  if (experiments.length > MAX_REVIEWED) log(`Round ${R.number}: ${experiments.length - MAX_REVIEWED} planned experiment(s) beyond the ${MAX_REVIEWED} a review lists are not offered: ${experiments.slice(MAX_REVIEWED).map((e) => e.id).join(', ')}.`)
+  const items = experiments.slice(0, MAX_REVIEWED).map((e) => ({
+    key: e.id,
+    title: flat(e.title, 300) || e.id,
+    ...(e.question ? { question: flat(e.question, 1500) } : {}),
+    ...(e.hypothesis ? { hypothesis: flat(e.hypothesis, 1500) } : {}),
+    role: e.role === 'confirmatory' ? 'confirmatory' : 'exploratory',
+  }))
+  const context = { summary: flat(plan.summary, 1500), needs_human: flat(plan.needs_human, 400) || null }
+  const payload = JSON.stringify({ items, context })
+  const opened = await clerk(`r${R.number}-review-plan`, 'Plan', `${cmd(`review open --round ${R.round_id} --gate experiments --brief --file - --json`)} <<'SA_JSON'\n${payload}\nSA_JSON`)
+  const review = opened && opened.ok && opened.data && opened.data.review_id ? opened.data : null
+  return { items, context, review, error: review ? null : errorText(opened) }
+}
+
+// `review apply` carries a decided review out once and returns the same result on a repeat, so an envelope the
+// clerk lost is fetched again; a CLI error (an undecided or expired review, another round's review) is final.
+const applyPlanReview = async (R) => {
+  let error = null
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const out = await clerk(attempt === 1 ? 'review-apply' : 'review-apply-2', 'Plan', cmd(`review apply ${RESUME_ID} --round ${R.round_id} --json`))
+    if (out && out.ok && out.data && out.data.review_id === RESUME_ID) return { data: out.data }
+    error = errorText(out)
+    if (out && out.ok === false && out.error && out.error.code !== 'CLERK') break
+  }
+  return { error }
 }
 
 // ---------------------------------------------------------------- inner loops
@@ -361,7 +413,16 @@ const rounds = []
 let stop = null
 let last = null
 let carried = null // the next round, opened by the previous close
+let paused = null // the review a round waits on
 try {
+  if (READ_AUTONOMY) {
+    phase('Open')
+    const shown = await clerk('autonomy', 'Open', cmd('campaign autonomy --json'))
+    const level = shown && shown.ok && shown.data && Array.isArray(shown.data.gates) ? shown.data : null
+    // An older sagent has no autonomy level, and its default pauses for the user's review of each plan.
+    PLAN_GATE = level ? level.gates.includes('experiments') : true
+    log(level ? `Autonomy ${level.level}: ${PLAN_GATE ? "each round's plan waits for the user's review" : 'no round pauses'}.` : "Could not read the autonomy level; each round's plan waits for the user's review.")
+  }
   for (let i = 0; i < MAX_ROUNDS; i++) {
     if (hasBudget() && budget.remaining() < ROUND_TOKENS) {
       stop = { reason: 'token-budget', detail: `${Math.round(budget.remaining() / 1000)}k tokens left, a round needs about ${Math.round(ROUND_TOKENS / 1000)}k` }
@@ -384,16 +445,72 @@ try {
     last = R
     log(`Round ${R.number} (${R.round_id})${R.reused ? ': resuming a round that was opened but not closed' : ''}.`)
 
-    phase('Retrieve')
-    const retrieval = await retrieve(R)
-    recordRetrieval(R, retrieval)
+    // The first round of a resumed loop continues from the user's decided review of its plan.
+    let reviewed = null
+    if (RESUME_ID && i === 0) {
+      phase('Plan')
+      const applied = await applyPlanReview(R)
+      const data = applied.data
+      if (!data || (data.action === 'approve' && !(data.plan && Array.isArray(data.experiments)))) {
+        const detail = applied.error || 'the applied review registered no plan'
+        log(`Round ${R.number}: review ${RESUME_ID} could not be applied (${detail}); the round stays open.`)
+        rounds.push({ round_id: R.round_id, number: R.number, retrieval: null, planned: 0, experiments: [], decision: null, review_id: RESUME_ID, unsaved: [], closed: false })
+        stop = { reason: 'review-apply-failed', detail }
+        break
+      }
+      if (data.action === 'stop') {
+        const reason = `stopped by the user in review ${RESUME_ID}${data.note ? `: ${clip(data.note, 200)}` : ''}`
+        log(`Round ${R.number}: ${reason}.`)
+        const closed = await closeRound(R, i, 'stop', reason, null, false)
+        rounds.push({ round_id: R.round_id, number: R.number, retrieval: null, planned: 0, experiments: [], decision: 'stop', reason, review_id: RESUME_ID, unsaved: R.unsaved.slice(), closed: !!closed.data })
+        stop = { reason: 'stopped-by-user', detail: reason }
+        break
+      }
+      reviewed = data
+      R.reviewed = { reviewId: RESUME_ID, hint: clip(data.hint, 1000) || null }
+      R.registeredPlan = { cas_path: data.plan.cas_path, sha256: data.plan.sha256, experiments: data.plan.experiments || [] }
+      const rejected = Array.isArray(data.rejected) ? data.rejected : []
+      log(`Round ${R.number}: the user approved ${data.experiments.length} experiment(s)${rejected.length ? ` and rejected ${rejected.join(', ')}` : ''} in review ${RESUME_ID}; the plan is registered as reviewed.`)
+    }
 
-    phase('Plan')
-    const plan = await node('plan', R, '', SCHEMA.plan, { label: `r${R.number}-plan`, phase: 'Plan' })
-    if (!plan) log(`Round ${R.number}: the plan node returned nothing; no experiment runs this round.`)
-    let experiments = listOf(plan)
-    let needsHuman = plan && plan.needs_human ? clip(plan.needs_human, 400) : ''
-    const registered = plan ? await register(R, 'plan') : await save(R, 'plan', 'Plan')
+    let retrieval
+    let plan
+    let experiments
+    let needsHuman
+    if (reviewed) {
+      retrieval = { resumed: true }
+      experiments = reviewed.experiments.map((x) => ({ id: slug(x.id, 'e'), title: x.title, question: x.question || null, hypothesis: x.hypothesis || null, role: x.role }))
+      plan = { experiments }
+      needsHuman = clip((reviewed.context && reviewed.context.needs_human) || '', 400) || ''
+    } else {
+      phase('Retrieve')
+      retrieval = await retrieve(R)
+      recordRetrieval(R, retrieval)
+
+      phase('Plan')
+      plan = await node('plan', R, '', SCHEMA.plan, { label: `r${R.number}-plan`, phase: 'Plan' })
+      if (!plan) log(`Round ${R.number}: the plan node returned nothing; no experiment runs this round.`)
+      experiments = listOf(plan)
+      needsHuman = plan && plan.needs_human ? clip(plan.needs_human, 400) : ''
+    }
+    if (!reviewed && plan && experiments.length && PLAN_GATE) {
+      // The review carries the plan node's result; it registers once the user decides. Retrieval results save now.
+      const at = R.pending.findIndex((e) => e.node === 'plan')
+      const planEntry = at >= 0 ? R.pending.splice(at, 1)[0] : null
+      await save(R, 'retrieval', 'Plan')
+      const gate = await openPlanReview(R, plan, experiments)
+      if (gate.review) {
+        const id = gate.review.review_id
+        log(`Round ${R.number} paused on plan review ${id}: ${gate.items.length} planned experiment(s) wait for the user.`)
+        paused = { reviewId: id, gate: 'experiments', roundId: R.round_id, number: R.number, experiments: gate.items, summary: clip(gate.context.summary, 600) || null, needsHuman: gate.context.needs_human }
+        rounds.push({ round_id: R.round_id, number: R.number, retrieval, planned: experiments.length, experiments: [], decision: null, review_id: id, unsaved: R.unsaved.slice(), closed: false })
+        stop = { reason: 'awaiting-review', detail: id }
+        break
+      }
+      if (planEntry) R.pending.push(planEntry)
+      log(`Round ${R.number}: could not record a plan review (${gate.error}); the plan registers without it.`)
+    }
+    const registered = reviewed ? { ok: true } : plan ? await register(R, 'plan') : await save(R, 'plan', 'Plan')
     recordPlan(R, plan, experiments, registered)
     if (plan && experiments.length && !registered.ok) {
       if (registered.frozen) log(`Round ${R.number}: the round already has runs, so its earlier plan registration stands; runs must use its ids.`)
@@ -414,7 +531,9 @@ try {
     const buildAll = async (list) => { const out = await parallel(list.map((e) => () => build(R, e))); list.forEach((e, k) => { built[e.id] = out[k] }) }
     const isBlocked = (e) => !!(built[e.id] && built[e.id].status === 'blocked')
     await buildAll(experiments)
-    while (R.registeredPlan && R.revisions < MAX_PLAN_REVISIONS && experiments.some(isBlocked)) {
+    // A plan the user approved is not revised without them: blocked builds are reported to the next-step node.
+    if (R.reviewed && experiments.some(isBlocked)) log(`Round ${R.number}: the user approved this round's plan, so blocked builds are reported, not replanned: ${experiments.filter(isBlocked).map((e) => e.id).join(', ')}.`)
+    while (R.registeredPlan && !R.reviewed && R.revisions < MAX_PLAN_REVISIONS && experiments.some(isBlocked)) {
       R.revisions += 1
       const ready = experiments.filter((e) => built[e.id] && built[e.id].status === 'ready').map((e) => e.id)
       phase('Plan')
@@ -472,6 +591,7 @@ try {
       needs_human: next && next.needs_human ? clip(next.needs_human, 300) : needsHuman || null,
       summary: next ? clip(next.summary, 600) : null,
       registered_plan: R.registeredPlan ? R.registeredPlan.cas_path : null,
+      review_id: R.reviewed ? R.reviewed.reviewId : null,
       not_run_by_cap: R.capped || [],
       unsaved: R.unsaved.slice(),
       closed: !!closed.data,
@@ -491,8 +611,10 @@ if (!stop) stop = { reason: 'max-rounds', detail: `maxRounds ${MAX_ROUNDS} for t
 
 phase('Write-up')
 let report = null
-// A registration failure leaves the round open for the next invocation, so there is nothing final to write up yet.
-if (last && A.writeUp !== false && stop.reason !== 'registration-failed') {
+// A registration failure or a round waiting on the user leaves the round open, so there is nothing final to write up
+// yet; a loop the user stopped at a review adds nothing to the record.
+const OPEN_STOPS = ['registration-failed', 'awaiting-review', 'review-apply-failed', 'stopped-by-user']
+if (last && A.writeUp !== false && !OPEN_STOPS.includes(stop.reason)) {
   report = await node('write-up', last, `The loop stopped: ${stop.reason}${stop.detail ? ` (${stop.detail})` : ''}.\nReturn the whole report as report_markdown; the launching session saves it to research/report.md.`, SCHEMA.writeUp,
     { label: 'write-up', phase: 'Write-up' })
   if (!report) log('The write-up node returned nothing; research/state.md is the latest record.')
@@ -506,10 +628,18 @@ return plain({
   workspace: WS,
   rounds,
   stop,
+  // The review card of the round that waits on the user; the dsh notebook renders it.
+  ...(paused ? { paused: true, reason: 'awaiting-review', reviewId: paused.reviewId, gate: paused.gate, review: paused } : {}),
   // Subagents may not write report files, so the report comes back as text for the launching session to save.
   report: report ? { path: 'research/report.md', round_id: last.round_id, answer: clip(report.answer, 800), markdown: typeof report.report_markdown === 'string' ? report.report_markdown : null } : null,
   next: !rounds.length ? null
-    : stop.reason === 'registration-failed'
-      ? `Round ${lastRound.number}'s plan could not be registered (${stop.detail}). The round is still open: fix the cause, then run the loop again to resume it.`
-      : `${report ? `Save report.markdown to research/report.md, then run \`${cmd(`research record --round ${last.round_id} --node write-up --file research/report.md`)}\`. ` : ''}${lastRound.needs_human ? `The loop needs a person: ${lastRound.needs_human} ` : ''}Read research/report.md, research/state.md and research/plan.md; \`${cmd('research status --json')}\` lists every round, run, and recorded node output.`,
+    : stop.reason === 'awaiting-review'
+      ? `Round ${lastRound.number} waits for the user's review of its plan: they approve, edit, or reject the planned experiments in review ${stop.detail} (\`${cmd(`review decide ${stop.detail} --file -`)}\`). Then run the research loop again with the same args plus resume = {"reviewId": "${stop.detail}"}.`
+      : stop.reason === 'review-apply-failed'
+        ? `Review ${RESUME_ID} could not be applied (${stop.detail}). \`${cmd(`review show ${RESUME_ID} --json`)}\` shows its status; the round is still open.`
+        : stop.reason === 'stopped-by-user'
+          ? `The user stopped the loop at review ${RESUME_ID}; round ${lastRound.number} is closed. Read research/state.md and research/plan.md.`
+          : stop.reason === 'registration-failed'
+            ? `Round ${lastRound.number}'s plan could not be registered (${stop.detail}). The round is still open: fix the cause, then run the loop again to resume it.`
+            : `${report ? `Save report.markdown to research/report.md, then run \`${cmd(`research record --round ${last.round_id} --node write-up --file research/report.md`)}\`. ` : ''}${lastRound.needs_human ? `The loop needs a person: ${lastRound.needs_human} ` : ''}Read research/report.md, research/state.md and research/plan.md; \`${cmd('research status --json')}\` lists every round, run, and recorded node output.`,
 })

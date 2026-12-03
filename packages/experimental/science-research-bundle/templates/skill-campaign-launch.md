@@ -7,6 +7,7 @@ workflow({
     workspace: "<absolute workspace>",
     saBin: "sagent",
     controller: "tree",
+    attended: true,   // omit for an unattended run; the user's autonomy level picks the review gates
     roundArgs: {
       maxHypotheses: 3,
       maxRuns: <objective.budget.max_runs_per_round>,

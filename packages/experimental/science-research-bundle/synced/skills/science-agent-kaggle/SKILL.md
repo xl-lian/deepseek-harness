@@ -8,7 +8,7 @@ description: >
   "Kaggle", "competition", "leaderboard", "LB", "submission", "public notebooks", "竞赛", "提分",
   "提交", "排行榜". For experiments outside a Kaggle competition use science-agent; for an open
   research question use science-research.
-version: 0.11.1
+version: 0.14.0
 ---
 
 # Science-Agent Kaggle Orchestrator
@@ -36,6 +36,12 @@ You are running inside the DeepSeek Harness (dsh), not Claude Code. The runtime 
   `workflow({name: "<X>", args})` with the same args minus `agentPrefix`, `useAgentTypes`,
   `roundWorkflow`, and `roundScriptPath`. The profile saves the bundle's workflows by name, so the
   script itself never enters your context.
+- **Review cards.** Pass `attended: true` while the user is present; leave it out when they ask for an
+  unattended or overnight run. The user's autonomy level, which they set on the campaign card, decides
+  which gates pause (plan, hypotheses, results, failure). A paused campaign appears to the user as a review
+  card. Their decision reaches you as a message that names the review and has already been recorded with
+  `sagent review decide`; then call `workflow({name: "science-campaign", args})` with the same args plus
+  `resume: {reviewId: "<review id>"}`. Record a decision yourself only when the user states it in chat.
 
 Not this skill: a one-line code edit with no experiment (normal coding flow); a question about
 Kaggle rules or a paper (answer directly, no workspace). If the user wants a quick script without
@@ -139,6 +145,7 @@ workflow({
     workspace: "<absolute workspace>",
     saBin: "sagent",
     controller: "tree",
+    attended: true,   // omit for an unattended run; the user's autonomy level picks the review gates
     roundArgs: {
       maxHypotheses: 3,
       maxRuns: <objective.budget.max_runs_per_round>,
@@ -155,7 +162,12 @@ workflow({
    absolute executable path in `saBin`. If the `workflow` tool is unavailable, run one quick round by
    hand and close it with `sagent round close`; do not hand-roll a fake multi-agent sequence.
 
-3. **After it returns**, confirm from state rather than from the summary:
+While the user is present, add `attended: true` to args: the round pauses at the review gates of the
+workspace's autonomy level (`sagent campaign autonomy`), returns `paused: true`, and continues with
+`resume: {reviewId}` after `sagent review decide`, as the `science-agent` skill's **Review gates** section
+describes. Leave `attended` and gates out of unattended runs.
+
+3. **After it returns** (and is not paused), confirm from state rather than from the summary:
 
 ```bash
 sagent campaign list --json

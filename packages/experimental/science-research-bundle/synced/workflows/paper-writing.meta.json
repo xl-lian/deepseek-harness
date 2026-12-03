@@ -1,7 +1,7 @@
 {
   "name": "paper-writing",
   "description": "Write a LaTeX paper from a finished science-agent research record: outline, bibliography and figures from the ledger and run outputs, one agent per section, an audit of every number and citation against the record, a referee review, revision, and a PDF build",
-  "whenToUse": "Call when the user asks to write, draft, or revise a paper, manuscript, or article about the research in a science-agent workspace that already has research/state.md or research/report.md. The script only sequences nodes; the paper reports the recorded research and adds no experiment, number, or source.",
+  "whenToUse": "Call when the user asks to write, draft, or revise a paper, manuscript, or article about the research in a science-agent workspace that already has research/state.md or research/report.md. The script only sequences nodes; the paper reports the recorded research and adds no experiment, number, or source. With args.attended (the workspace\\",
   "phases": [
     {
       "title": "Setup",

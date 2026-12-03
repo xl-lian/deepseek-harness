@@ -159,11 +159,11 @@ const SCHEMA_EDITS: Edits = [
 
 /** Narration call sites; the helpers come from `templates/loop-record-outputs.js`. */
 const RECORD_CALLS: readonly (readonly [string, string])[] = [
-  ['    const retrieval = await retrieve(R)\n', '    const retrieval = await retrieve(R)\n    recordRetrieval(R, retrieval)\n'],
+  ['      retrieval = await retrieve(R)\n', '      retrieval = await retrieve(R)\n      recordRetrieval(R, retrieval)\n'],
   // Before the per-invocation cap, so experiments it drops keep their titles and roles.
   [
-    "    const registered = plan ? await register(R, 'plan') : await save(R, 'plan', 'Plan')\n",
-    "    const registered = plan ? await register(R, 'plan') : await save(R, 'plan', 'Plan')\n    recordPlan(R, plan, experiments, registered)\n",
+    "    const registered = reviewed ? { ok: true } : plan ? await register(R, 'plan') : await save(R, 'plan', 'Plan')\n",
+    "    const registered = reviewed ? { ok: true } : plan ? await register(R, 'plan') : await save(R, 'plan', 'Plan')\n    recordPlan(R, plan, experiments, registered)\n",
   ],
   ['      experiments = next\n', '      experiments = next\n      recordRevision(R, revised, experiments)\n'],
   [

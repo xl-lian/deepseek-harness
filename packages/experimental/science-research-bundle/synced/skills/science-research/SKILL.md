@@ -11,7 +11,7 @@ description: >
   "investigate", "study", "find out why", "test the hypothesis", "new method", "literature and
   experiments", "研究", "调研并做实验", "探索", "验证假设", "继续研究". For a Kaggle competition use
   science-agent-kaggle; for a fixed scorer (packing, optimization) or equation discovery use science-agent.
-version: 0.11.1
+version: 0.14.0
 ---
 
 # Science-Agent Research Loop
@@ -115,6 +115,29 @@ Workflow({
 ```
 
 The script is saved in the profile and embeds every node prompt, so it needs no agent types or script path. A run that was interrupted resumes: the still-open round is reused.
+
+While the user is present, add `attended: true`: when the workspace's autonomy level
+(`sagent campaign autonomy --json`) names the `experiments` gate, as the default does, each round pauses after
+its plan and the workflow returns `{paused: true, review}` before anything is registered or built.
+`review.experiments` lists the planned experiments (key, title, question, hypothesis, role). The user approves
+or rejects each, may edit its title, question, hypothesis, or role, may add experiments, and may leave a `hint`
+every node of the round reads. Record their decision, never your own preference:
+
+```bash
+sagent -w <ws> review decide <review_id> --file - --json <<'SA_JSON'
+{"action": "approve", "items": [{"key": "e1", "status": "approved", "fields": {"hypothesis": "<edited>"}},
+  {"key": "e2", "status": "rejected"}], "added": [{"title": "<the user's experiment>", "role": "exploratory"}],
+ "hint": "<note for the round>", "note": "<why>"}
+SA_JSON
+```
+
+or `{"action": "stop"}`. Then call the workflow again with the same args plus `resume: {reviewId}`: applying
+the review appends the user's version to the round's plan file and registers it, and the round builds without
+retrieving or planning again. A plan the user approved is not revised after blocked builds. To answer a
+question about an open review, record proposed changes with `sagent review suggest <review_id> --file -`
+(`{"items": [{"key", "status"?, "fields"?}], "added", "hint", "note"}`); never decide it for a question. Never
+pass `attended` or `gates` for an unattended run. Standing guidance the user adopted (`sagent guidance`) reaches
+every node.
 
 Models per node come from the workspace's `.sa/config.toml`, which `research open-round` reports, so
 the launch needs no `models` argument (one passed in args wins). Keys are node names plus `clerk`:

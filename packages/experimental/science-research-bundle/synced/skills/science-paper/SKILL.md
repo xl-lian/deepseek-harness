@@ -10,7 +10,7 @@ description: >
   research done in a science-agent workspace. Triggers include "write a paper", "draft the
   manuscript", "turn this into a paper", "arXiv", "写论文", "写成论文", "论文初稿", "修改论文".
   The research itself is the science-research skill.
-version: 0.11.1
+version: 0.14.0
 ---
 
 # Science-Agent Paper Writing
@@ -95,6 +95,17 @@ Workflow({
 ```
 
 The script is saved in the profile and embeds every node prompt, so it needs no agent types or script path. A rerun keeps every file under `paper/` that exists and rewrites what its nodes are asked to write.
+
+While the user is present, add `attended: true`: when the workspace's autonomy level names the `outline` gate,
+as the default does, the workflow pauses after the outline and returns `{paused: true, review}` before any
+figure or section is written. `review.outline` holds the title, thesis, and figures and tables (key, kind,
+title, section). The user may change the title or thesis, keep or drop each item, edit an item's title or
+section, add up to three items, and leave a `hint` every writer reads. Record their decision with
+`sagent -w <ws> review decide <review_id> --file -` (`{"action": "approve", "title"?, "thesis"?, "items":
+[{"key", "status": "approved"|"rejected", "fields"?}], "added": [{"kind", "title", "section"}], "hint"?}` or
+`{"action": "stop"}`), then call the workflow again with the same args plus `resume: {reviewId}`. Applying the
+review appends the user's version to `paper/outline.md` and sets a changed title in `paper/meta.tex`. Never pass
+`attended` or `gates` for an unattended run.
 
 Without the `workflow` tool, say so and do the steps by hand in the order above: `sagent paper init`,
 then for each node run `sagent paper prompt <node>` and do what it says, then `sagent paper check`

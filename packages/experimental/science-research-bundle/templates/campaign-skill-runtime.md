@@ -17,3 +17,9 @@ You are running inside the DeepSeek Harness (dsh), not Claude Code. The runtime 
   `workflow({name: "<X>", args})` with the same args minus `agentPrefix`, `useAgentTypes`,
   `roundWorkflow`, and `roundScriptPath`. The profile saves the bundle's workflows by name, so the
   script itself never enters your context.
+- **Review cards.** Pass `attended: true` while the user is present; leave it out when they ask for an
+  unattended or overnight run. The user's autonomy level, which they set on the campaign card, decides
+  which gates pause (plan, hypotheses, results, failure). A paused campaign appears to the user as a review
+  card. Their decision reaches you as a message that names the review and has already been recorded with
+  `sagent review decide`; then call `workflow({name: "science-campaign", args})` with the same args plus
+  `resume: {reviewId: "<review id>"}`. Record a decision yourself only when the user states it in chat.

@@ -1,7 +1,7 @@
 {
   "name": "science-round",
   "description": "One auditable science-agent round driven by a domain pack: scout, independent hypothesis lenses, selection, batch registration, sandboxed runs, adversarial verification, and L3 review",
-  "whenToUse": "Run one round in a locked science-agent workspace (any domain pack: predictive, scored, equation). Usually invoked by the science-campaign workflow; call it directly for a single round after `sagent round begin`. Returns evidence only; `sagent round close <round_id>` decides, writes claims and the report, and ends the round.",
+  "whenToUse": "Run one round in a locked science-agent workspace (any domain pack: predictive, scored, equation). Usually invoked by the science-campaign workflow; call it directly for a single round after `sagent round begin`. Returns evidence only; `sagent round close <round_id>` decides, writes claims and the report, and ends the round. With args.gates the round pauses on a person\\",
   "phases": [
     {
       "title": "Scout",

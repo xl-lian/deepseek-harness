@@ -2,7 +2,7 @@
 
 const RAW = typeof args === 'string' ? (() => { try { return JSON.parse(args) } catch (e) { return args } })() : args
 if (!RAW || typeof RAW !== 'object' || !RAW.workspace) {
-  return { started: false, reason: 'missing-args', next: 'Pass {workspace, saBin?, authors?, venue?, maxItems?, maxRevisions?, maxCompileFixes?} as args.' }
+  return { started: false, reason: 'missing-args', next: 'Pass {workspace, saBin?, authors?, venue?, maxItems?, maxRevisions?, maxCompileFixes?, attended?, gates?, resume?} as args.' }
 }
 const A = RAW
 const SA = A.saBin || 'sagent'
@@ -12,10 +12,22 @@ const MAX_ITEMS = A.maxItems === 0 ? 0 : posInt(A.maxItems, 6)
 const MAX_REVISIONS = A.maxRevisions === 0 ? 0 : posInt(A.maxRevisions, 2)
 const MAX_COMPILE_FIXES = A.maxCompileFixes === 0 ? 0 : posInt(A.maxCompileFixes, 3)
 const NOTE_LIMIT = 240
+// Review gate "outline": with args.gates, or args.attended and a workspace autonomy level that names it, the paper
+// pauses after its outline for the user's review (`sagent review`) and returns paused. args.resume = {reviewId}
+// continues it once the review is decided. An unattended paper never pauses.
+const SAFE_ID = /^[A-Za-z0-9_.-]+$/
+const EXPLICIT_GATES = Array.isArray(A.gates) ? A.gates.filter((g) => g === 'outline') : null
+const READ_AUTONOMY = !EXPLICIT_GATES && A.attended === true
+let OUTLINE_GATE = !!(EXPLICIT_GATES && EXPLICIT_GATES.length)
+const RESUME_ID = A.resume && typeof A.resume.reviewId === 'string' && SAFE_ID.test(A.resume.reviewId) ? A.resume.reviewId : null
+// The user's review of the outline, once applied: every later node reads it.
+let REVIEW = null
 const clip = (value, limit) => typeof value === 'string' ? (value.length <= limit ? value : value.slice(0, limit) + '…') : null
 const oneLine = (value, limit) => (clip(String(value == null ? '' : value).replace(/\s+/g, ' ').trim(), limit || NOTE_LIMIT) || '')
 const slug = (value, fallback) => String(value || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || fallback
 const plain = (value) => JSON.parse(JSON.stringify(value === undefined ? null : value, (k, v) => (v === undefined ? null : v)))
+// One line without backslashes or double quotes, so the JSON a clerk copies into a heredoc holds no backslash.
+const flat = (value, limit) => oneLine(value, limit).replace(/\\/g, '/').replace(/"/g, "'")
 const PREFIX = A.agentPrefix == null ? 'science-agent:' : A.agentPrefix
 // Model route per role from args.models: "model", {provider, model}, or a list that rotates by call index (parallel
 // proposers on different models). An absent role inherits the session model.
@@ -100,7 +112,8 @@ Paper files, relative to the workspace:
 - review report: paper/review.md
 Research record, read-only: research/question.md, research/state.md, research/report.md, research/plan.md, research/rounds/, runs/
 Authors: ${AUTHORS || 'none given; leave \\author{} empty'}
-Venue and style notes: ${VENUE || 'none given; a general scientific article'}
+Venue and style notes: ${VENUE || 'none given; a general scientific article'}${REVIEW ? `
+The user reviewed the outline before any section was drafted (review ${REVIEW.reviewId}); paper/outline.md ends with their version, which holds where it differs.${REVIEW.hint ? `\nThe user's note for the writers: ${JSON.stringify(REVIEW.hint)}` : ''}` : ''}
 ${details ? `\n${details}\n` : ''}
 Return only the structured result.`), {
   label: opts.label,
@@ -149,6 +162,38 @@ const hasTectonic = !!setup.data.tectonic
 log(`Paper files: paper/${hasTectonic ? '' : ' · Tectonic is not installed, so no PDF will be built'}`)
 recordArtifact('paper/main.tex', 'paper main file')
 
+if (READ_AUTONOMY) {
+  const shown = await clerk('autonomy', 'Setup', cmd('campaign autonomy --json'))
+  const level = shown && shown.ok && shown.data && Array.isArray(shown.data.gates) ? shown.data : null
+  // An older sagent has no autonomy level, and its default pauses for the user's review of the outline.
+  OUTLINE_GATE = level ? level.gates.includes('outline') : true
+  log(level ? `Autonomy ${level.level}: ${OUTLINE_GATE ? "the outline waits for the user's review" : 'the paper does not pause'}.` : "Could not read the autonomy level; the outline waits for the user's review.")
+}
+
+// A resumed paper continues from the user's decided review of its outline. `review apply` carries a decided review
+// out once and returns the same result on a repeat, so an envelope the clerk lost is fetched again; a CLI error (an
+// undecided review) is final.
+let reviewed = null
+if (RESUME_ID) {
+  let applyError = null
+  for (let attempt = 1; attempt <= 2 && !reviewed && !applyError; attempt++) {
+    const applied = await clerk(attempt === 1 ? 'review-apply' : 'review-apply-2', 'Outline', cmd(`review apply ${RESUME_ID} --json`))
+    if (applied && applied.ok && applied.data && applied.data.review_id === RESUME_ID) reviewed = applied.data
+    else if (applied && applied.ok === false && applied.error && applied.error.code !== 'CLERK') applyError = applied.error
+  }
+  if (!reviewed || (reviewed.action === 'approve' && !(reviewed.outline && Array.isArray(reviewed.items)))) {
+    const error = clip(JSON.stringify(applyError || (reviewed ? 'the applied review carries no outline' : { code: 'CLERK' })), 400)
+    log(`Paper stopped: review ${RESUME_ID} could not be applied — ${error}`)
+    return plain({ started: false, reason: 'review-apply-failed', reviewId: RESUME_ID, error, next: `\`${cmd(`review show ${RESUME_ID} --json`)}\` shows the review's status.` })
+  }
+  if (reviewed.action === 'stop') {
+    log(`Paper stopped by the user in review ${RESUME_ID}${reviewed.note ? `: ${oneLine(reviewed.note)}` : ''}`)
+    return plain({ started: false, reason: 'stopped-by-user', reviewId: RESUME_ID, note: clip(reviewed.note, 400), next: 'The user stopped the paper at its outline review; paper/outline.md holds the outline.' })
+  }
+  REVIEW = { reviewId: RESUME_ID, hint: clip(reviewed.hint, 1000) || null }
+  log(`Paper outline: the user approved it in review ${RESUME_ID}${reviewed.dropped && reviewed.dropped.length ? `, dropping ${reviewed.dropped.join(', ')}` : ''}.`)
+}
+
 const sections = SECTION_IDS.map((id) => ({ id, path: `paper/sections/${id}.tex`, words: null, status: 'pending' }))
 let items = []
 let outline = null
@@ -165,7 +210,9 @@ try {
   // -------------------------------------------------------------- outline
 
   phase('Outline')
-  outline = await node('outline', `Fixed sections, in order: ${SECTION_IDS.join(', ')}.\nAt most ${MAX_ITEMS} figure and table item(s).`, SCHEMA.outline, { label: 'paper-outline', phase: 'Outline' })
+  outline = reviewed
+    ? { title: reviewed.outline.title, thesis: reviewed.outline.thesis || null, items: reviewed.items, summary: `reviewed by the user in ${RESUME_ID}` }
+    : await node('outline', `Fixed sections, in order: ${SECTION_IDS.join(', ')}.\nAt most ${MAX_ITEMS} figure and table item(s).`, SCHEMA.outline, { label: 'paper-outline', phase: 'Outline' })
   if (!outline) throw new Error('the outline node returned nothing')
   const listed = Array.isArray(outline.items) ? outline.items : []
   if (listed.length > MAX_ITEMS) log(`Paper outline: ${listed.length - MAX_ITEMS} item(s) beyond maxItems not built: ${listed.slice(MAX_ITEMS).map((it) => it.id).join(', ')}.`)
@@ -175,11 +222,37 @@ try {
     let id = slug(it.id, `item-${i + 1}`)
     if (seen[id]) id = `${id}-${i + 1}`
     seen[id] = true
-    return { id, kind, title: oneLine(it.title, 160), section: slug(it.section, 'results'), path: `paper/${kind === 'table' ? 'tables' : 'figures'}/${id}.tex`, status: 'pending', reason: null }
+    const section = slug(it.section, 'results')
+    return { id, kind, title: oneLine(it.title, 160), section: SECTION_IDS.includes(section) ? section : 'results', path: `paper/${kind === 'table' ? 'tables' : 'figures'}/${id}.tex`, status: 'pending', reason: null }
   })
   log(`Paper: ${oneLine(outline.title, 200)}`)
   log(`Paper outline: ${SECTION_IDS.length} section(s), ${items.length} figure and table item(s)`)
   recordArtifact('paper/outline.md', 'paper outline')
+
+  if (!reviewed && OUTLINE_GATE) {
+    const reviewItems = items.map((it) => ({ key: it.id, kind: it.kind, title: flat(it.title, 300) || it.id, section: it.section }))
+    const proposed = { title: flat(outline.title, 300) || 'Untitled', thesis: flat(outline.thesis, 1500) || null, items: reviewItems }
+    const payload = JSON.stringify({ outline: proposed, context: { summary: flat(outline.summary, 1500) } })
+    const opened = await clerk('review-outline', 'Outline', `${cmd('review open --gate outline --brief --file - --json')} <<'SA_JSON'\n${payload}\nSA_JSON`)
+    const gate = opened && opened.ok && opened.data && opened.data.review_id ? opened.data : null
+    if (gate) {
+      log(`Paper paused on outline review ${gate.review_id}: the title, thesis, and ${items.length} figure and table item(s) wait for the user.`)
+      return plain({
+        started: true,
+        paused: true,
+        reason: 'awaiting-review',
+        reviewId: gate.review_id,
+        gate: 'outline',
+        workspace: WS,
+        review: { reviewId: gate.review_id, gate: 'outline', outline: proposed, summary: clip(outline.summary, 600) },
+        paper: { dir: 'paper', title: clip(outline.title, 300), thesis: clip(outline.thesis, 800), tex: 'paper/main.tex', pdf: null, pages: null },
+        sections,
+        items,
+        next: `The user approves or edits the outline in review ${gate.review_id} (\`${cmd(`review decide ${gate.review_id} --file -`)}\`). Then run the paper workflow again with the same args plus resume = {"reviewId": "${gate.review_id}"}.`,
+      })
+    }
+    log(`Paper outline: could not record an outline review (${clip(JSON.stringify(opened === undefined ? null : opened), 300)}); drafting without it.`)
+  }
 
   // -------------------------------------------------------------- references, figures, tables
 
