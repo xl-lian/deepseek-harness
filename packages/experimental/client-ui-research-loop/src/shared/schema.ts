@@ -6,7 +6,7 @@
 
 import type {} from '@deepseek-ai/dsh-session-projection/types'
 import { z } from 'zod'
-import { campaignStateSchema, campaignViewSchema } from './campaign-schema.ts'
+import { campaignStateSchema, campaignViewSchema, reviewSchema } from './campaign-schema.ts'
 import { MEMBER_KINDS, PAPER_MEMBER_KINDS, VERDICTS } from './constants.ts'
 
 /** Lifecycle of a run, round, or member. */
@@ -40,15 +40,21 @@ const memberFields = {
   endedAt: z.number().optional(),
 }
 
-/** Fields every workflow run carries: its identity, binding to the launching call, and lifecycle. */
+/**
+ * Fields every workflow run carries: its identity, binding to the launching call and the workspace and `sagent`
+ * executable that call named, lifecycle, and the review it paused on.
+ */
 const runFields = {
   runId: z.string(),
   callId: z.string().optional(),
   workspace: z.string().optional(),
+  saBin: z.string().optional(),
   status: researchStatusSchema,
   startedAt: z.number(),
   endedAt: z.number().optional(),
   phase: z.string().optional(),
+  /** The experiments review a research-loop round or the outline review a paper paused on, from the call's result. */
+  gateReview: reviewSchema.optional(),
 }
 
 /** One `agent()` call of a research round. */
@@ -244,15 +250,20 @@ export const paperRunSchema = z.object({
 /** One `paper-writing` workflow invocation. */
 export type PaperRun = z.infer<typeof paperRunSchema>
 
-/** What a pending tool call will contribute when its result arrives. */
+/**
+ * What a pending tool call will contribute when its result arrives: a research-loop or paper-writing run, a research
+ * status snapshot, or a suggestion for an experiments or outline review (`reviewId`).
+ */
 export const pendingCallSchema = z.object({
-  purpose: z.enum(['loop', 'status', 'paper']),
+  purpose: z.enum(['loop', 'status', 'paper', 'suggest']),
   workspace: z.string().optional(),
+  saBin: z.string().optional(),
+  reviewId: z.string().optional(),
 })
 
 /** The persisted fold state. */
 export const researchStateSchema = z.object({
-  v: z.literal(6),
+  v: z.literal(9),
   runs: z.array(runSchema),
   papers: z.array(paperRunSchema),
   campaign: campaignStateSchema,

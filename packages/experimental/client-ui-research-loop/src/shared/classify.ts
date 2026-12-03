@@ -32,6 +32,13 @@ export interface ToolCallClassification {
   readonly roundOutcome?: string | undefined
   /** Whether this call may anchor a round card when no round is active. */
   readonly anchors: boolean
+  /** Workflow calls: the science-agent workspace and `sagent` executable named in the call's args. */
+  readonly workspace?: string | undefined
+  readonly saBin?: string | undefined
+  /** Workflow calls: the review a `resume` continues. */
+  readonly resumeReviewId?: string | undefined
+  /** `review suggest` calls: the review the suggestion is for. */
+  readonly reviewId?: string | undefined
 }
 
 const SA_DIRECT: Readonly<Record<string, { stage: StageId; role: string }>> = {
@@ -305,6 +312,13 @@ function classifySubcommand(sub: readonly string[]): ToolCallClassification | un
     }
     return undefined
   }
+  if (first === 'review') {
+    // Only a suggestion is folded: it updates the open review's card. Other review commands are the workflow's.
+    const reviewId = second === 'suggest' ? literalRoundId(sub[2]) : undefined
+    return reviewId === undefined
+      ? undefined
+      : { purpose: 'review-suggest', role: 'orchestrator', agent: 'sagent', label: 'sagent review suggest', reviewId, anchors: false }
+  }
   if (first === 'decide') {
     return { purpose: 'decide', stage: 'decide', role: 'orchestrator', agent: 'sagent', label: 'sagent decide', anchors: true }
   }
@@ -461,7 +475,13 @@ export function classifyToolCall(name: string, argumentsJson: string): ToolCallC
     const meta = isRecord(args?.['meta']) ? args['meta'] : undefined
     const label = stringField(meta, 'name') ?? stringField(args, 'name') ?? 'kaggle-round'
     if (!SCIENCE_WORKFLOWS.has(label)) return []
-    return [{ purpose: 'workflow', roundId, mode, role: 'workflow', agent: 'workflow', label, anchors: false }]
+    const resume = isRecord(scriptArgs?.['resume']) ? scriptArgs['resume'] : undefined
+    return [{
+      purpose: 'workflow', roundId, mode, role: 'workflow', agent: 'workflow', label, anchors: false,
+      workspace: stringField(scriptArgs, 'workspace'),
+      saBin: stringField(scriptArgs, 'saBin'),
+      resumeReviewId: stringField(resume, 'reviewId'),
+    }]
   }
 
   if (name === 'bash' || name === 'pwsh') {

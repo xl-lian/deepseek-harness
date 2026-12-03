@@ -142,18 +142,25 @@ export function payloadsOf(text: string): Record<string, unknown>[] {
  * @param name - tool name.
  * @param argumentsJson - tool arguments.
  * @param workflow - saved workflow name.
- * @returns the call's workspace argument when it launches `workflow`, else `undefined`.
+ * @returns the call's workspace, `sagent` executable, and resumed review arguments when it launches `workflow`, else
+ * `undefined`.
  */
-export function workflowCall(
-  name: string,
-  argumentsJson: string,
-  workflow: string,
-): { readonly workspace?: string | undefined } | undefined {
+export function workflowCall(name: string, argumentsJson: string, workflow: string): WorkflowCallArgs | undefined {
   if (name !== 'workflow' && name !== 'workflow_run') return undefined
   const args = parseObject(argumentsJson)
   if (args === undefined) return undefined
   const meta = isRecord(args['meta']) ? args['meta'] : undefined
   if (args['name'] !== workflow && meta?.['name'] !== workflow) return undefined
   const scriptArgs = isRecord(args['args']) ? args['args'] : parseObject(typeof args['args'] === 'string' ? args['args'] : '')
-  return { workspace: str(scriptArgs?.['workspace']) }
+  const resume = isRecord(scriptArgs?.['resume']) ? scriptArgs['resume'] : undefined
+  return { workspace: str(scriptArgs?.['workspace']), saBin: str(scriptArgs?.['saBin']), resumeReviewId: str(resume?.['reviewId'], SHORT_TEXT) }
+}
+
+/** Arguments of a saved workflow call the notebook folds read. */
+export interface WorkflowCallArgs {
+  readonly workspace?: string | undefined
+  /** The `sagent` executable the workflow runs. */
+  readonly saBin?: string | undefined
+  /** The review the call resumes, from `resume.reviewId`. */
+  readonly resumeReviewId?: string | undefined
 }

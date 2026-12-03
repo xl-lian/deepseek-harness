@@ -7,10 +7,12 @@
   },
   "include": [
     "src/client",
-    "src/shared"
+    "src/shared",
+    "src/types.ts"
   ],
   "references": [
     { "path": "../../../vendor/cordis" },
+    { "path": "../../api/remotes/tsconfig.client.json" },
     { "path": "../../api/session-controller/tsconfig.client.json" },
     { "path": "../../client/locale/tsconfig.client.json" },
     { "path": "../../client/ui-chat/tsconfig.client.json" },
@@ -23,10 +25,11 @@
     { "path": "../../client/ui-theme/tsconfig.client.json" },
     { "path": "../../client/ui-workspace" },
     { "path": "../../core/session" },
-    { "path": "../../preset/agent-preset-registry" },
     { "path": "../../jobs/jobs" },
     { "path": "../../llm/llm" },
+    { "path": "../../preset/agent-preset-registry" },
     { "path": "../../session/session-projection" },
+    { "path": "../../typert/protocol" },
     { "path": "../../util/values" },
     { "path": "../../util/workspace-path" },
     { "path": "../../workflow/tool-workflow" }

@@ -22,8 +22,23 @@ export type OpenPath = (path: string) => void
 /** Open a member's child Session. */
 export type OpenChild = (childId: string) => void
 
+/** What a status dot and label show: a lifecycle status, or `paused` while a run's gate review waits for the user. */
+export type ShownStatus = LoopStatus | 'paused'
+
+/**
+ * The status a loop or paper run's header shows.
+ * @param run - the run's lifecycle status and gate review.
+ * @returns `paused` while the gate review is open, else the run's status.
+ */
+export function runHeaderStatus(run: {
+  readonly status: LoopStatus
+  readonly gateReview?: { readonly status: string } | undefined
+}): ShownStatus {
+  return run.gateReview?.status === 'open' ? 'paused' : run.status
+}
+
 /** A status dot with a text alternative. */
-export function StatusMark({ status, t }: { readonly status: LoopStatus; readonly t: ResearchTranslate }): React.JSX.Element {
+export function StatusMark({ status, t }: { readonly status: ShownStatus; readonly t: ResearchTranslate }): React.JSX.Element {
   return <span className="rl-dot" data-status={status} role="img" aria-label={t(`status.${status}`)} />
 }
 
@@ -81,12 +96,14 @@ export function Rail({ steps, t, compact = false }: {
 }
 
 /** The five round stages with live status. */
-export function StageRail({ round, t, compact = false }: {
+export function StageRail({ round, t, compact = false, paused = false }: {
   readonly round: ResearchRound
   readonly t: ResearchTranslate
   readonly compact?: boolean
+  /** The run paused the round on its experiments review; stages it has not reached stay pending. */
+  readonly paused?: boolean
 }): React.JSX.Element {
-  const steps = RESEARCH_STAGES.map(stage => ({ key: stage, label: t(`stage.${stage}`), status: stageStatus(round, stage) }))
+  const steps = RESEARCH_STAGES.map(stage => ({ key: stage, label: t(`stage.${stage}`), status: stageStatus(round, stage, paused) }))
   return <Rail steps={steps} t={t} compact={compact} />
 }
 

@@ -288,7 +288,7 @@ describe('loop reducer', () => {
   it('ignores unrelated events without changing the state reference', () => {
     const state = initCampaignState()
     expect(reduceCampaignEvent(state, event('turn/start', { turn: 1 }))).toBe(state)
-    expect(reduceCampaignEvent(state, event('user/message', {}))).toBe(state)
+    expect(reduceCampaignEvent(state, event('user/message', { role: 'user', id: 'msg-1', content: [], source: { kind: 'user' } }))).toBe(state)
   })
 
   it('leaves research-loop and paper-writing runs to the other notebook folds', () => {

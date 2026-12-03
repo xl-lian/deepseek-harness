@@ -10,7 +10,7 @@ import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/c
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { installDocumentBrand, NotebookGuideIcon } from '../src/client/brand.tsx'
 import { en, zh } from '../src/client/locales.ts'
-import { activeStage, experimentRows, formatDuration, paperStageStatus, stageStatus, stopText } from '../src/client/model.ts'
+import { activeStage, experimentRows, formatDuration, paperStageStatus, stageStatus, stopText, pausedOnReview } from '../src/client/model.ts'
 import { CardBody } from '../src/client/ResearchLoopCard.tsx'
 import { DockStrip } from '../src/client/ResearchLoopDock.tsx'
 import { NotebookContent } from '../src/client/ResearchLoopView.tsx'
@@ -56,7 +56,7 @@ const runningRound: ResearchRound = {
 
 function view(runs: ResearchRun[]): ResearchView {
   return {
-    v: 6,
+    v: 9,
     runs,
     papers: [],
     campaign: { rounds: [] },
@@ -111,6 +111,13 @@ describe('research notebook', () => {
     expect(stageStatus(settledRound, 'validate')).toBe('completed')
     expect(stageStatus(runningRound, 'retrieve')).toBe('running')
     expect(stageStatus(runningRound, 'plan')).toBe('pending')
+    const planned = { ...settledRound, experiments: [], members: settledRound.members.slice(0, 3) }
+    expect(stageStatus(planned, 'experiment')).toBe('completed')
+    expect([stageStatus(planned, 'plan', true), stageStatus(planned, 'experiment', true)]).toEqual(['completed', 'pending'])
+    const review = { reviewId: 'rv-e', gate: 'experiments', status: 'open', experiments: { roundId: 'rd-1', number: 1, items: [] } } as const
+    expect([pausedOnReview(review, planned), pausedOnReview({ ...review, status: 'decided' }, planned)]).toEqual([true, true])
+    expect(pausedOnReview({ ...review, experiments: { number: 2, items: [] } }, planned)).toBe(false)
+    expect(pausedOnReview(undefined, planned)).toBe(false)
     expect(activeStage(runningRound)).toBe('retrieve')
     const [row] = experimentRows(settledRound, view([settledRun]).ledger?.rounds[0])
     expect(row?.attempts).toEqual([['build', 1], ['run', 1], ['check', 1]])
@@ -144,7 +151,7 @@ describe('research notebook', () => {
   })
 
   it('states why the notebook is empty', () => {
-    const empty = { v: 6 as const, runs: [], papers: [], campaign: { rounds: [] }, agentPreset: 'science', skillLoaded: false }
+    const empty = { v: 9 as const, runs: [], papers: [], campaign: { rounds: [] }, agentPreset: 'science', skillLoaded: false }
     expect(renderToStaticMarkup(<NotebookContent view={empty} sessionId={'s-1' as SessionId} openChild={noop} openFile={noop} retainChild={retainChild} t={t} />))
       .toContain('does not run the Research Agent preset')
   })
@@ -177,6 +184,13 @@ describe('research notebook', () => {
     expect(html).not.toContain('title="paper/figures/curve.tex"')
     expect(paperStageStatus(paperRun, 'compile')).toBe('completed')
     expect(paperStageStatus({ ...paperRun, compile: { status: 'failed', detail: 'x' } }, 'compile')).toBe('failed')
+    const outlined: PaperRun = {
+      ...paperRun,
+      compile: undefined,
+      gateReview: { reviewId: 'rv-o', gate: 'outline', status: 'decided', action: 'approve', outline: { title: 'T', items: [] } },
+    }
+    expect([paperStageStatus(outlined, 'outline'), paperStageStatus(outlined, 'draft'), paperStageStatus(outlined, 'compile')])
+      .toEqual(['completed', 'pending', 'pending'])
   })
 
   it('shows the paper dock only while a paper run is live, and a card per paper run', () => {

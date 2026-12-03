@@ -7,16 +7,25 @@
   },
   "include": [
     "src/index.ts",
+    "src/review",
     "src/projection",
-    "src/shared"
+    "src/shared",
+    "src/types.ts"
   ],
   "references": [
     { "path": "../../../vendor/cordis" },
+    { "path": "../../core/agent" },
     { "path": "../../core/session" },
-    { "path": "../../preset/agent-preset-registry" },
     { "path": "../../jobs/jobs" },
     { "path": "../../llm/llm" },
+    { "path": "../../preset/agent-preset-registry" },
+    { "path": "../../sandbox/sandbox" },
+    { "path": "../../sandbox/sandbox-policy" },
     { "path": "../../session/session-projection" },
+    { "path": "../../subprocess/subprocess" },
+    { "path": "../../typert/protocol" },
+    { "path": "../../util/brand" },
+    { "path": "../../util/values" },
     { "path": "../../workflow/tool-workflow" }
   ]
 }

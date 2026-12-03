@@ -68,6 +68,16 @@ describe('classifyToolCall', () => {
     expect([...SCIENCE_WORKFLOWS].sort()).toEqual(['kaggle-round', 'science-campaign', 'science-round'])
   })
 
+  it('keeps the workspace, executable, and resumed review of a campaign call', () => {
+    const [resume] = classifyToolCall('workflow', JSON.stringify({
+      name: 'science-campaign',
+      args: { workspace: '/ws', saBin: '/opt/bin/sagent', resume: { reviewId: 'rv-1' } },
+    }))
+    expect(resume).toMatchObject({ purpose: 'workflow', workspace: '/ws', saBin: '/opt/bin/sagent', resumeReviewId: 'rv-1' })
+    const [plain] = classifyToolCall('workflow', JSON.stringify({ name: 'science-campaign', args: { workspace: '/ws', resume: 'rv-1' } }))
+    expect(plain?.resumeReviewId).toBeUndefined()
+  })
+
   it('ignores unrelated workflows', () => {
     expect(classifyToolCall('workflow', JSON.stringify({
       meta: { name: 'release-audit' },
@@ -99,6 +109,15 @@ describe('classifyToolCall', () => {
     }))
     expect(classifications.map(entry => entry.purpose)).toEqual(['round-begin', 'decide'])
     expect(classifications[1]?.roundId).toBe('rd-1')
+  })
+
+  it('classifies only a review suggestion with a literal review id', () => {
+    const classify = (command: string) => classifyToolCall('bash', JSON.stringify({ command }))
+    expect(classify('sagent -w /ws review suggest rv-1 --file - --json <<\'SA_JSON\'\n{}\nSA_JSON')).toEqual([{
+      purpose: 'review-suggest', role: 'orchestrator', agent: 'sagent', label: 'sagent review suggest', reviewId: 'rv-1', anchors: false,
+    }])
+    expect(classify('sagent review suggest "$REVIEW" --file -')).toEqual([])
+    expect(classify('sagent review show rv-1 --json && sagent review decide rv-1 --file -')).toEqual([])
   })
 
   it('classifies MCP science-agent tools by action', () => {

@@ -10,6 +10,7 @@ import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type {} from '@deepseek-ai/dsh-tool-workflow/types'
 import { SCIENCE_WORKFLOWS, callAnchorId, classifyToolCall, parseJsonObject, runAnchorId, type ToolCallClassification } from '../shared/classify.ts'
+import type {} from '../shared/review.ts'
 import {
   ROUND_OUTCOMES,
   STAGES,
@@ -23,8 +24,26 @@ import {
   type LoopHypothesis,
   type LoopL3,
   type LoopMember,
+  type LoopProposal,
   type LoopReport,
   type LoopReportIssue,
+  type LoopReview,
+  type LoopOverrides,
+  type LoopExclusion,
+  type LoopPlanChanges,
+  type LoopPlanReview,
+  type LoopResultCandidate,
+  type LoopResultsReview,
+  type RoundStrategy,
+  type ExperimentRole,
+  type LoopSuggestedExperiment,
+  type LoopSuggestedItem,
+  type LoopSuggestedOutlineItem,
+  type OutlineItemKind,
+  type LoopSuggestedProposal,
+  type LoopSuggestion,
+  type ProposalVerdict,
+  type ReviewAction,
   type LoopRound,
   type LoopScout,
   type LoopStage,
@@ -56,6 +75,22 @@ const MAX_METRICS = 12
 const MAX_BUDGET_KEYS = 12
 const MAX_MEMBERS_PER_STAGE = 50
 const MAX_SUPPRESSED_ANCHORS = 20
+/** A review lists every proposal: the decision must name each key once. */
+const MAX_PROPOSALS = 24
+const MAX_RETRY_STAGES = 4
+/** sagent offers at most 12 lenses of at most 40 characters. */
+const MAX_LENSES = 12
+const MAX_LENS_CHARS = 40
+const MAX_SUGGESTED_ADDED = 8
+/** Suggested field values the user may accept as their own edit; sagent itself allows 4000 characters. */
+const MAX_SUGGESTED_CHARS = 1000
+/** sagent lists at most 8 plan slots, 12 result candidates, 6 warnings each, and 12 eliminated runs. */
+const MAX_PLAN_SLOTS = 8
+const MAX_SLOT_PARENTS = 4
+const MAX_RESULT_CANDIDATES = 12
+const MAX_RESULT_WARNINGS = 6
+const MAX_RESULT_LEVELS = 8
+const MAX_ELIMINATED = 12
 
 /**
  * Empty campaign state.
@@ -89,10 +124,47 @@ export function reduceCampaignEvent(state: CampaignState, event: SessionEvent): 
     case 'tool-workflow/run-end':
       return onRunEnd(state, event.data.runId, event.data.stopReason, event.time)
     case 'turn/end':
-      return onTurnEnd(state, event.data.reason, event.time)
+      return clearQuestions(onTurnEnd(state, event.data.reason, event.time))
+    case 'user/message': {
+      const source = event.data.source
+      if (source.kind === 'research-review') return onReviewDecided(state, source.reviewId, source.action)
+      if (source.kind === 'research-review-question') return onReviewQuestion(state, source.reviewId, event.time)
+      return state
+    }
     default:
       return state
   }
+}
+
+/** The user's question is logged at the start of the turn that answers it. */
+function onReviewQuestion(state: CampaignState, reviewId: string, time: number): CampaignState {
+  return updateReviews(state, reviewId, review => (review.status === 'open' ? { ...review, askedAt: time } : review))
+}
+
+/** A turn ended, so every question asked before it is answered. */
+function clearQuestions(state: CampaignState): CampaignState {
+  if (!state.rounds.some(round => round.review?.askedAt !== undefined)) return state
+  const rounds = state.rounds.map((round) => {
+    if (round.review?.askedAt === undefined) return round
+    const { askedAt: _answered, ...review } = round.review
+    return { ...round, review }
+  })
+  return { ...state, rounds }
+}
+
+/** Rounds whose review `update` changes; the same state when none does. */
+function updateReviews(state: CampaignState, reviewId: string, update: (review: LoopReview) => LoopReview): CampaignState {
+  const rounds = state.rounds.map((round) => {
+    if (round.review?.reviewId !== reviewId) return round
+    const review = update(round.review)
+    return review === round.review ? round : { ...round, review }
+  })
+  return rounds.some((round, index) => round !== state.rounds[index]) ? { ...state, rounds } : state
+}
+
+/** The user's decision message is logged: the review card stops offering actions. */
+function onReviewDecided(state: CampaignState, reviewId: string, action: ReviewAction): CampaignState {
+  return updateReviews(state, reviewId, review => (review.status === 'open' ? { ...review, status: 'decided', action } : review))
 }
 
 function clip(text: string, limit: number): string {
@@ -279,7 +351,11 @@ function applyClassification(
   time: number,
 ): CampaignState {
   if (classification.purpose === 'workflow') {
-    const ensured = ensureRound(state, {
+    // A call that resumes a review continues its round in a new card; the paused card records that it resumed.
+    const resumed = classification.resumeReviewId === undefined
+      ? state
+      : updateReviews(state, classification.resumeReviewId, review => (review.status === 'resumed' ? review : { ...review, status: 'resumed' }))
+    const ensured = ensureRound(resumed, {
       roundId: classification.roundId,
       mode: classification.mode,
       callId,
@@ -288,7 +364,13 @@ function applyClassification(
     })
     const round: LoopRound = {
       ...ensured.round,
-      workflow: { ...ensured.round.workflow, callId, startedAt: time },
+      workflow: compact({
+        ...ensured.round.workflow,
+        callId,
+        startedAt: time,
+        workspace: classification.workspace,
+        saBin: classification.saBin,
+      }),
     }
     return bindCall(withRound(ensured.state, recomputeStages(round)), callId, round.id, ['workflow'])
   }
@@ -328,6 +410,11 @@ function applyClassification(
       stages: emptyStages(),
     }
     return bindCall(withRound(state, round), callId, round.id, ['round-begin'])
+  }
+
+  if (classification.purpose === 'review-suggest') {
+    const round = state.rounds.findLast(candidate => candidate.review?.reviewId === classification.reviewId)
+    return round?.review?.status === 'open' ? bindCall(state, callId, round.id, ['review-suggest']) : state
   }
 
   if (classification.purpose === 'ignore') return state
@@ -1022,6 +1109,12 @@ function applyPayload(
         },
       }))
     }
+    case 'review-suggest': {
+      const reviewId = str(payload['review_id'])
+      const suggestion = failed ? undefined : mapSuggestion(payload, time)
+      if (reviewId === undefined || suggestion === undefined) return state
+      return updateReviews(state, reviewId, review => (review.status === 'open' ? { ...review, suggestion } : review))
+    }
     case 'hypothesis':
     case 'ignore':
       return state
@@ -1269,6 +1362,342 @@ function mapHypotheses(value: unknown): LoopHypothesis[] | undefined {
   return hypotheses.length === 0 ? undefined : hypotheses
 }
 
+function optionalText(value: unknown, limit: number): string | undefined {
+  const text = str(value)
+  return text === undefined ? undefined : clip(text, limit)
+}
+
+function mapProposals(value: unknown): LoopProposal[] {
+  if (!Array.isArray(value)) return []
+  return value.filter(isRecord).slice(0, MAX_PROPOSALS).flatMap((item) => {
+    const key = str(item['key'])
+    const statement = str(item['statement'])
+    if (key === undefined || statement === undefined) return []
+    return [compact({
+      key,
+      statement: clip(statement, MAX_SUMMARY_CHARS),
+      prediction: optionalText(item['falsifiable_prediction'], MAX_SUMMARY_CHARS),
+      rationale: optionalText(item['rationale'], MAX_SUMMARY_CHARS),
+      design: optionalText(item['design'], MAX_SUMMARY_CHARS),
+      expectedDelta: num(item['expected_delta']),
+      cost: str(item['cost']),
+      leakageRisk: str(item['leakage_risk']),
+      independentVariable: optionalText(item['independent_variable'], MAX_STATUS_CHARS),
+      lens: str(item['lens']),
+      codeSelected: item['code_selected'] === true,
+      score: num(item['score']),
+      note: optionalText(item['note'], MAX_STATUS_CHARS),
+    })]
+  })
+}
+
+/**
+ * The review a paused round result names: `reviewId`, `gate`, and the proposals or the failure.
+ * @param payload - a round result with `paused: true`.
+ * @returns an open review, or undefined when the result names no review gate.
+ */
+function mapReview(payload: Record<string, unknown>): LoopReview | undefined {
+  const reviewId = str(payload['reviewId'])
+  const gate = payload['gate']
+  if (reviewId === undefined) return undefined
+  switch (gate) {
+    case 'plan': {
+      const plan = mapPlanReview(payload)
+      return plan === undefined ? undefined : { reviewId, gate, status: 'open', plan }
+    }
+    case 'results': {
+      const results = mapResultsReview(payload['results'])
+      return results === undefined ? undefined : { reviewId, gate, status: 'open', results }
+    }
+    case 'hypotheses': {
+      const review: LoopReview = { reviewId, gate, status: 'open', proposals: mapProposals(payload['proposals']) }
+      const maxCandidates = num(payload['maxCandidates'])
+      return maxCandidates === undefined ? review : { ...review, maxCandidates }
+    }
+    case 'failure': {
+      const failure = isRecord(payload['failure']) ? payload['failure'] : {}
+      return {
+        reviewId,
+        gate,
+        status: 'open',
+        failure: compact({
+          stage: str(failure['stage']) ?? 'unknown',
+          reason: str(failure['reason']) ?? str(payload['reason']) ?? 'failed',
+          detail: optionalText(failure['detail'], MAX_SUMMARY_CHARS),
+          retryFrom: strArray(failure['retryFrom']).slice(0, MAX_RETRY_STAGES),
+          tune: mapOverrides(failure['tune']),
+        }),
+      }
+    }
+    // A gate this fold does not know (a newer sagent) leaves the round without a review card.
+    default:
+      return undefined
+  }
+}
+
+function strategyOf(value: unknown): RoundStrategy | undefined {
+  return value === 'exploit' || value === 'explore' ? value : undefined
+}
+
+/** The plan a plan review shows, from the paused campaign's `plan` (sagent's fields) and `previous`. */
+function mapPlanReview(payload: Record<string, unknown>): LoopPlanReview | undefined {
+  const plan = isRecord(payload['plan']) ? payload['plan'] : undefined
+  const maxHypotheses = num(plan?.['max_hypotheses'])
+  const maxRuns = num(plan?.['max_runs'])
+  const runTimeoutS = num(plan?.['run_timeout_s'])
+  if (plan === undefined || maxHypotheses === undefined || maxRuns === undefined || runTimeoutS === undefined) return undefined
+  const previous = isRecord(payload['previous']) ? payload['previous'] : {}
+  const previousId = str(previous['round_id'])
+  const slots = Array.isArray(plan['slots']) ? plan['slots'].filter(isRecord).slice(0, MAX_PLAN_SLOTS) : []
+  return compact({
+    mode: str(plan['mode']) ?? 'full',
+    modeReason: optionalText(plan['mode_reason'], MAX_STATUS_CHARS),
+    strategy: strategyOf(plan['strategy']) ?? 'exploit',
+    strategyReason: optionalText(plan['strategy_reason'], MAX_STATUS_CHARS),
+    maxHypotheses,
+    maxRuns,
+    runTimeoutS,
+    slots: slots.map(slot => compact({
+      slot: num(slot['slot']),
+      operator: str(slot['operator']),
+      parents: strArray(slot['parent_run_ids']).slice(0, MAX_SLOT_PARENTS),
+      family: str(slot['family']),
+      reason: optionalText(slot['reason'], MAX_STATUS_CHARS),
+    })),
+    previous: previousId === undefined ? undefined : compact({ roundId: previousId, outcome: str(previous['outcome']), bestRunId: str(previous['best_run_id']) }),
+  })
+}
+
+function mapResultCandidate(value: Record<string, unknown>): LoopResultCandidate[] {
+  const runId = str(value['run_id'])
+  if (runId === undefined) return []
+  const warnings = Array.isArray(value['warnings']) ? value['warnings'].filter(isRecord).slice(0, MAX_RESULT_WARNINGS) : []
+  return [compact({
+    runId,
+    rank: num(value['rank']),
+    label: optionalText(value['label'], MAX_STATUS_CHARS),
+    statement: optionalText(value['statement'], MAX_SUMMARY_CHARS),
+    mean: num(value['verified_mean']),
+    sd: num(value['verified_sd']),
+    seeds: num(value['seeds']),
+    note: optionalText(value['note'], MAX_STATUS_CHARS),
+    verdict: str(value['verdict']),
+    trust: str(value['trust']),
+    levels: strArray(value['levels']).slice(0, MAX_RESULT_LEVELS),
+    warnings: warnings.map(warning => compact({
+      layer: str(warning['layer']),
+      checkId: str(warning['check_id']),
+      summary: optionalText(warning['summary'], MAX_CHECK_CHARS),
+    })),
+  })]
+}
+
+/** The candidates a results review lists, from sagent's `results`. */
+function mapResultsReview(value: unknown): LoopResultsReview | undefined {
+  if (!isRecord(value)) return undefined
+  const reference = isRecord(value['reference']) ? value['reference'] : undefined
+  const candidates = Array.isArray(value['candidates']) ? value['candidates'].filter(isRecord).slice(0, MAX_RESULT_CANDIDATES) : []
+  const eliminated = Array.isArray(value['eliminated']) ? value['eliminated'].filter(isRecord).slice(0, MAX_ELIMINATED) : []
+  return compact({
+    metric: str(value['metric']),
+    direction: str(value['direction']),
+    chosenRunId: str(value['chosen_run_id']),
+    rationale: str(value['rationale_code']),
+    reference: reference === undefined
+      ? undefined
+      : compact({
+        runId: str(reference['reference_run_id']),
+        mean: num(reference['reference_mean']),
+        delta: num(reference['delta']),
+        threshold: num(reference['threshold']),
+        beyondNoise: bool(reference['beyond_noise']),
+      }),
+    candidates: candidates.flatMap(mapResultCandidate),
+    eliminated: eliminated.flatMap((entry) => {
+      const runId = str(entry['run_id'])
+      const reason = str(entry['reason'])
+      return runId === undefined || reason === undefined ? [] : [{ runId, reason: clip(reason, MAX_STATUS_CHARS) }]
+    }),
+  })
+}
+
+/** Plan changes in a plan review's suggestion, from sagent's `{strategy, max_hypotheses, max_runs, run_timeout_s}`. */
+function mapPlanChanges(value: unknown): LoopPlanChanges | undefined {
+  if (!isRecord(value)) return undefined
+  const changes: LoopPlanChanges = compact({
+    strategy: strategyOf(value['strategy']),
+    maxHypotheses: num(value['max_hypotheses']),
+    maxRuns: num(value['max_runs']),
+    runTimeoutS: num(value['run_timeout_s']),
+  })
+  return Object.keys(changes).length === 0 ? undefined : changes
+}
+
+function mapExclusions(value: unknown): LoopExclusion[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const exclude = value.filter(isRecord).slice(0, MAX_RESULT_CANDIDATES).flatMap((entry) => {
+    const runId = str(entry['run_id'])
+    const reason = suggestedText(entry['reason'])
+    return runId === undefined || reason === undefined ? [] : [{ runId, reason }]
+  })
+  return exclude.length === 0 ? undefined : exclude
+}
+
+/** Retry overrides or a failure review's tuning, from sagent's `{max_hypotheses, lenses}`. */
+function mapOverrides(value: unknown): LoopOverrides | undefined {
+  if (!isRecord(value)) return undefined
+  const lenses = strArray(value['lenses']).slice(0, MAX_LENSES).map(lens => clip(lens, MAX_LENS_CHARS))
+  const overrides: LoopOverrides = compact({
+    maxHypotheses: num(value['max_hypotheses']),
+    lenses: lenses.length === 0 ? undefined : lenses,
+  })
+  return Object.keys(overrides).length === 0 ? undefined : overrides
+}
+
+function proposalVerdict(value: unknown): ProposalVerdict | undefined {
+  return value === 'approved' || value === 'rejected' || value === 'deferred' ? value : undefined
+}
+
+function reviewAction(value: unknown): ReviewAction | undefined {
+  return value === 'approve' || value === 'retry' || value === 'skip' || value === 'stop' ? value : undefined
+}
+
+function suggestedText(value: unknown): string | undefined {
+  return optionalText(value, MAX_SUGGESTED_CHARS)
+}
+
+function mapSuggestedItems(value: unknown): LoopSuggestedItem[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const items = value.filter(isRecord).slice(0, MAX_PROPOSALS).flatMap((item) => {
+    const key = str(item['key'])
+    if (key === undefined) return []
+    const fields = isRecord(item['fields']) ? item['fields'] : {}
+    return [compact({
+      key,
+      status: proposalVerdict(item['status']),
+      statement: suggestedText(fields['statement']),
+      prediction: suggestedText(fields['falsifiable_prediction']),
+      title: suggestedText(fields['title']),
+      question: suggestedText(fields['question']),
+      hypothesis: suggestedText(fields['hypothesis']),
+      role: experimentRole(fields['role']),
+      section: str(fields['section']),
+    })]
+  })
+  return items.length === 0 ? undefined : items
+}
+
+/**
+ * A research experiment's role.
+ * @param value - any value.
+ * @returns `confirmatory` or `exploratory`, or undefined for anything else.
+ */
+export function experimentRole(value: unknown): ExperimentRole | undefined {
+  return value === 'confirmatory' || value === 'exploratory' ? value : undefined
+}
+
+function mapSuggestedExperiments(value: unknown): LoopSuggestedExperiment[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const added = value.filter(isRecord).slice(0, MAX_SUGGESTED_ADDED).flatMap((item) => {
+    const title = suggestedText(item['title'])
+    if (title === undefined) return []
+    const role = experimentRole(item['role']) ?? 'exploratory'
+    return [compact({ title, question: suggestedText(item['question']), hypothesis: suggestedText(item['hypothesis']), role })]
+  })
+  return added.length === 0 ? undefined : added
+}
+
+/**
+ * A figure or table kind.
+ * @param value - any value.
+ * @returns `figure` or `table`, or undefined for anything else.
+ */
+export function outlineKind(value: unknown): OutlineItemKind | undefined {
+  return value === 'figure' || value === 'table' ? value : undefined
+}
+
+function mapSuggestedOutlineItems(value: unknown): LoopSuggestedOutlineItem[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const added = value.filter(isRecord).slice(0, MAX_SUGGESTED_ADDED).flatMap((item) => {
+    const kind = outlineKind(item['kind'])
+    const title = suggestedText(item['title'])
+    const section = str(item['section'])
+    return kind === undefined || title === undefined || section === undefined ? [] : [{ kind, title, section }]
+  })
+  return added.length === 0 ? undefined : added
+}
+
+function mapSuggestedOutline(value: unknown): LoopSuggestion['outline'] {
+  if (!isRecord(value)) return undefined
+  const outline = compact({ title: suggestedText(value['title']), thesis: suggestedText(value['thesis']) })
+  return Object.keys(outline).length === 0 ? undefined : outline
+}
+
+function mapSuggestedAdded(value: unknown): LoopSuggestedProposal[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const added = value.filter(isRecord).slice(0, MAX_SUGGESTED_ADDED).flatMap((item) => {
+    const statement = suggestedText(item['statement'])
+    if (statement === undefined) return []
+    return [compact({ statement, prediction: suggestedText(item['falsifiable_prediction']), design: suggestedText(item['design']) })]
+  })
+  return added.length === 0 ? undefined : added
+}
+
+/**
+ * The suggestion a `sagent review suggest --json` result recorded. Its `gate` says which gate's added items `added`
+ * lists.
+ * @param payload - the envelope's data.
+ * @param time - when the result was logged.
+ * @returns the suggestion, or undefined when the payload names none.
+ */
+export function mapSuggestion(payload: Record<string, unknown>, time: number): LoopSuggestion | undefined {
+  const suggestionId = str(payload['suggestion_id'])
+  if (suggestionId === undefined) return undefined
+  const gate = payload['gate']
+  return compact({
+    suggestionId,
+    at: time,
+    note: optionalText(payload['note'], MAX_PLAN_CHARS),
+    items: mapSuggestedItems(payload['items']),
+    added: gate === 'experiments' || gate === 'outline' ? undefined : mapSuggestedAdded(payload['added']),
+    addedExperiments: gate === 'experiments' ? mapSuggestedExperiments(payload['added']) : undefined,
+    addedOutlineItems: gate === 'outline' ? mapSuggestedOutlineItems(payload['added']) : undefined,
+    outline: gate === 'outline' ? mapSuggestedOutline(payload['outline']) : undefined,
+    action: reviewAction(payload['action']),
+    from: str(payload['from']),
+    hint: suggestedText(payload['hint']),
+    overrides: mapOverrides(payload['overrides']),
+    plan: mapPlanChanges(payload['plan']),
+    exclude: mapExclusions(payload['exclude']),
+  })
+}
+
+/**
+ * Record the review a paused workflow result names on its round. A campaign result carries the paused round's
+ * result under `review`; a round run on its own returns it directly.
+ * @returns the next state, or undefined when the result is not a paused review.
+ */
+function applyPausedResult(
+  state: CampaignState, round: LoopRound, payload: Record<string, unknown>, time: number,
+): CampaignState | undefined {
+  if (payload['paused'] !== true) return undefined
+  const paused = isRecord(payload['review']) ? payload['review'] : payload
+  const review = mapReview(paused)
+  if (review === undefined) return undefined
+  const roundId = str(paused['roundId'])
+  const target = (roundId === undefined ? undefined : state.rounds.findLast(candidate => candidate.roundId === roundId)) ?? round
+  const scout = mapScout(paused['scout'])
+  // A paused round is open in sagent; `blocked` keeps its card asking for attention until the review is resumed.
+  return withRound(state, recomputeStages({
+    ...target,
+    roundId: target.roundId ?? roundId,
+    status: 'blocked',
+    endedAt: target.endedAt ?? time,
+    review,
+    ...(scout === undefined ? {} : { scout }),
+  }))
+}
+
 function mapL3(value: unknown): LoopL3 | undefined {
   if (!isRecord(value)) return undefined
   const roundSummary = str(value['round_summary'])
@@ -1415,6 +1844,8 @@ function applyWorkflowResult(
 ): CampaignState {
   const round = findRound(state, roundId)
   if (round === undefined) return state
+  const paused = applyPausedResult(state, round, payload, time)
+  if (paused !== undefined) return paused
 
   const scout = mapScout(payload['scout'])
   const hypotheses = mapHypotheses(payload['hypotheses'])

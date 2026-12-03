@@ -1,11 +1,13 @@
 /**
- * Dock above the composer while a research loop, a campaign round, or a
- * paper-writing run is live: the current round or paper stage rail and the
- * elapsed time. It shows one strip: the research run, else the campaign round,
- * else the paper run. Clicking it opens the notebook.
+ * Dock above the composer: the review inbox while review cards wait in any
+ * listed Session, and while a research loop, a campaign round, or a
+ * paper-writing run is live, the current round or paper stage rail and the
+ * elapsed time. It shows one live strip: the research run, else the campaign
+ * round, else the paper run. Clicking a strip opens the notebook.
  */
 
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { STAGES } from '../shared/campaign-types.ts'
 import { activeStage, currentPaper, currentRun, elapsed, formatDuration, liveCampaignRound } from './model.ts'
 import type { ResearchView } from '../shared/schema.ts'
@@ -13,6 +15,7 @@ import type { ActivityView } from '../shared/activity-schema.ts'
 import { ActivityDockStrip } from './ActivitySection.tsx'
 import { PaperDockStrip } from './PaperSection.tsx'
 import { Rail, StageRail, StatusMark, type ResearchTranslate } from './parts.tsx'
+import { ReviewInbox } from './ReviewInbox.tsx'
 
 /** Actions injected for the dock. */
 export interface ResearchLoopDockInjected {
@@ -20,11 +23,16 @@ export interface ResearchLoopDockInjected {
   readonly openNotebook: () => void
 }
 
+/** Actions injected for the dock slot occupant: the strips' actions plus opening another Session from the inbox. */
+export interface ResearchLoopDockSlotInjected extends ResearchLoopDockInjected {
+  readonly openSession: (sessionId: SessionId) => void
+}
+
 /** Composed props of the dock. */
 export type ResearchLoopDockProps =
   & PropsRuntime<'conversation.input.dock'>
   & PropsLocale<'researchLoop'>
-  & ResearchLoopDockInjected
+  & ResearchLoopDockSlotInjected
 
 /** Render the live loop strip from a view, or nothing when no loop is running. */
 export function DockStrip({ view, openNotebook, t }: ResearchLoopDockInjected & {
@@ -70,9 +78,16 @@ export function CampaignDockStrip({ view, openNotebook, t }: ResearchLoopDockInj
   )
 }
 
-/** Dock slot occupant: reads the projection and renders {@link DockBody}. */
-export function ResearchLoopDock({ useProjection, openNotebook, t }: ResearchLoopDockProps): React.JSX.Element | null {
-  return <DockBody view={useProjection('scienceResearchLoop')} activity={useProjection('scienceResearchActivity')} openNotebook={openNotebook} t={t} />
+/** Dock slot occupant: the review inbox above {@link DockBody}. */
+export function ResearchLoopDock({
+  useProjection, useSessions, sessionId, openNotebook, openSession, t,
+}: ResearchLoopDockProps): React.JSX.Element | null {
+  return (
+    <>
+      <ReviewInbox useSessions={useSessions} sessionId={sessionId} openSession={openSession} openNotebook={openNotebook} t={t} />
+      <DockBody view={useProjection('scienceResearchLoop')} activity={useProjection('scienceResearchActivity')} openNotebook={openNotebook} t={t} />
+    </>
+  )
 }
 
 /** Render one strip: a running research run, else a live campaign round, else a running paper run, else running activity outside loops. */

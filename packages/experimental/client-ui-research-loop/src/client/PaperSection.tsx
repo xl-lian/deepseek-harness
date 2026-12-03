@@ -1,7 +1,8 @@
 /**
  * Paper-writing surfaces: the notebook section of one `paper-writing` run (stage
- * rail, file links, sections, figures and tables, audit passes, open issues,
- * review, and the PDF build), its dock strip, and its Chat card.
+ * rail, file links, the outline review card of a paused paper, sections, figures
+ * and tables, audit passes, open issues, review, and the PDF build), its dock
+ * strip, and its Chat card.
  */
 
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -10,7 +11,8 @@ import { PAPER_PATHS, paperItemPath, paperSectionPath } from '../shared/paper-la
 import type { PaperMember, PaperRun, ResearchView } from '../shared/schema.ts'
 import type {} from './definition.ts'
 import { currentPaper, elapsed, formatDuration, paperStageStatus } from './model.ts'
-import { FileLink, Rail, RunNotes, StatusMark, StepChip, type OpenChild, type OpenPath, type ResearchTranslate } from './parts.tsx'
+import { FileLink, Rail, RunNotes, runHeaderStatus, StatusMark, StepChip, type OpenChild, type OpenPath, type ResearchTranslate } from './parts.tsx'
+import { ReviewPanel, sessionReviewActions, type ReviewActions, type SessionReviewActions } from './ReviewPanel.tsx'
 
 const RECOMMENDATIONS = ['accept', 'minor-revision', 'major-revision'] as const
 
@@ -40,11 +42,13 @@ function recommendationText(value: string, t: ResearchTranslate): string {
 }
 
 /** One paper-writing run in the notebook. */
-export function PaperRunSection({ run, index, openPath, openChild, t }: {
+export function PaperRunSection({ run, index, openPath, openChild, reviewActions, t }: {
   readonly run: PaperRun
   readonly index: number
   readonly openPath: OpenPath
   readonly openChild: OpenChild
+  /** Decide or ask about the paper's outline review; absent where neither can be sent. */
+  readonly reviewActions?: ReviewActions | undefined
   readonly t: ResearchTranslate
 }): React.JSX.Element {
   const time = elapsed(run.startedAt, run.endedAt, Date.now())
@@ -58,16 +62,18 @@ export function PaperRunSection({ run, index, openPath, openChild, t }: {
     ...(run.audits.length > 0 ? [['paper.file.audit', PAPER_PATHS.audit] as const] : []),
     ...(run.review === undefined ? [] : [['paper.file.review', PAPER_PATHS.review] as const]),
   ] as const
+  const shown = runHeaderStatus(run)
   return (
-    <section className="rl-run rl-paper" data-status={run.status}>
+    <section className="rl-run rl-paper" data-status={shown}>
       <header className="rl-run-head">
-        <StatusMark status={run.status} t={t} />
+        <StatusMark status={shown} t={t} />
         <h3 className="rl-run-title">{t('paper.run', { index: index + 1 })}</h3>
-        <span className="rl-muted">{t(`status.${run.status}`)}</span>
+        <span className="rl-muted">{t(`status.${shown}`)}</span>
         {time === undefined ? null : <span className="rl-elapsed">{t('run.elapsed', { time: formatDuration(time) })}</span>}
         <PaperRail run={run} t={t} />
       </header>
       <p className="rl-paper-title">{run.title ?? t('paper.untitled')}</p>
+      {run.gateReview === undefined ? null : <ReviewPanel review={run.gateReview} actions={reviewActions} t={t} />}
       <nav className="rl-notebook-links">
         {files.map(([key, path]) => <FileLink key={key} path={path} label={t(key)} openPath={openPath} />)}
       </nav>
@@ -210,22 +216,25 @@ export function PaperDockStrip({ view, openNotebook, t }: {
 }
 
 /** Render one paper run's compact card. */
-export function PaperCardBody({ view, runId, openNotebook, t }: {
+export function PaperCardBody({ view, runId, openNotebook, reviewActions, t }: {
   readonly view: ResearchView | undefined
   readonly runId: string
   readonly openNotebook: () => void
+  /** Decide or ask about the paper's outline review; absent where neither can be sent. */
+  readonly reviewActions?: ReviewActions | undefined
   readonly t: ResearchTranslate
 }): React.JSX.Element | null {
   const run = view?.papers.find(candidate => candidate.runId === runId)
   if (run === undefined) return null
   const lastAudit = run.audits[run.audits.length - 1]
   const built = compileText(run, t)
+  const shown = runHeaderStatus(run)
   return (
-    <article className="rl-card rl-paper" data-status={run.status}>
+    <article className="rl-card rl-paper" data-status={shown}>
       <header className="rl-card-head">
-        <StatusMark status={run.status} t={t} />
+        <StatusMark status={shown} t={t} />
         <span className="rl-card-title">{t('paper.title')}</span>
-        <span className="rl-muted">{t(`status.${run.status}`)}</span>
+        <span className="rl-muted">{t(`status.${shown}`)}</span>
         <button type="button" className="rl-link rl-card-open" onClick={openNotebook}>{t('card.open')}</button>
       </header>
       <div className="rl-card-round">
@@ -236,6 +245,7 @@ export function PaperCardBody({ view, runId, openNotebook, t }: {
         ? null
         : <p className="rl-muted">{t('paper.auditPass', { pass: lastAudit.pass, blocking: lastAudit.blocking, minor: lastAudit.minor })}</p>}
       {built === undefined ? null : <p className="rl-muted">{built}</p>}
+      {run.gateReview === undefined ? null : <ReviewPanel review={run.gateReview} actions={reviewActions} t={t} />}
     </article>
   )
 }
@@ -244,6 +254,8 @@ export function PaperCardBody({ view, runId, openNotebook, t }: {
 export interface PaperCardInjected {
   /** Open the notebook in the right Sidebar. */
   readonly openNotebook: () => void
+  /** Decide or ask about the paper's outline review. */
+  readonly reviewActions: SessionReviewActions
 }
 
 /** Complete keyed Chat renderer props for the paper card. */
@@ -253,6 +265,14 @@ export type PaperCardProps =
   & PaperCardInjected
 
 /** Chat node slot occupant: reads the projection and renders {@link PaperCardBody} for its run. */
-export function PaperCard({ node, useProjection, openNotebook, t }: PaperCardProps): React.JSX.Element | null {
-  return <PaperCardBody view={useProjection('scienceResearchLoop')} runId={node.data.runId} openNotebook={openNotebook} t={t} />
+export function PaperCard({ node, useProjection, openNotebook, reviewActions, sessionId, t }: PaperCardProps): React.JSX.Element | null {
+  return (
+    <PaperCardBody
+      view={useProjection('scienceResearchLoop')}
+      runId={node.data.runId}
+      openNotebook={openNotebook}
+      reviewActions={sessionReviewActions(reviewActions, sessionId)}
+      t={t}
+    />
+  )
 }

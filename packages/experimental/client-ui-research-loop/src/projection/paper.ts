@@ -1,7 +1,8 @@
 /**
  * Pure fold of `paper-writing` workflow runs: member lifecycle, the workflow's
- * narration lines, and its final return value. It reads only events of runs it
- * started and returns the same state reference for every other event.
+ * narration lines, and its final return value, including the outline review a
+ * paused paper returns. It reads only events of runs it started and returns the
+ * same state reference for every other event.
  */
 
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
@@ -12,6 +13,7 @@ import type { PaperMember, PaperRun, ResearchState } from '../shared/schema.ts'
 import {
   MAX_LIST, SHORT_TEXT, TEXT, clip, compact, isRecord, num, payloadsOf, pushBounded, settled, str, strings, textOf, workflowCall,
 } from './fold-util.ts'
+import { mapGateReview } from './gate-review.ts'
 
 const MAX_PAPERS = 10
 const MAX_MEMBERS = 120
@@ -38,7 +40,7 @@ export function reducePaperEvent(state: ResearchState, event: SessionEvent): Res
       const call = workflowCall(event.data.name, event.data.arguments, PAPER_WORKFLOW)
       return call === undefined
         ? state
-        : { ...state, calls: { ...state.calls, [event.data.callId]: compact({ purpose: 'paper' as const, workspace: call.workspace }) } }
+        : { ...state, calls: { ...state.calls, [event.data.callId]: compact({ purpose: 'paper' as const, workspace: call.workspace, saBin: call.saBin }) } }
     }
     case 'tool/result': {
       const { message } = event.data
@@ -90,6 +92,7 @@ function onRunStart(state: ResearchState, runId: string, time: number): Research
     runId,
     callId: entry?.[0],
     workspace: entry?.[1].workspace,
+    saBin: entry?.[1].saBin,
     status: 'running' as const,
     startedAt: time,
     sections: [],
@@ -189,13 +192,26 @@ function onToolResult(state: ResearchState, callId: string, text: string, failed
   const next: ResearchState = { ...state, calls }
   const run = next.papers.find(candidate => candidate.callId === callId)
   if (run === undefined) return next
-  const result = failed ? undefined : payloadsOf(text).find(payload => isRecord(payload['paper']) && isRecord(payload['audit']))
-  return updatePaper(next, run.runId, current => (result === undefined
-    ? (failed && current.status === 'running' ? endRun(current, 'failed', time) : current)
-    : applyResult(current, result)))
+  const payloads = failed ? [] : payloadsOf(text)
+  const result = payloads.find(payload => isRecord(payload['paper']) && (isRecord(payload['audit']) || payload['paused'] === true))
+  const notStarted = payloads.find(payload => payload['started'] === false)
+  return updatePaper(next, run.runId, (current) => {
+    if (result !== undefined) return applyResult(current, result)
+    if (notStarted !== undefined) return withStop(current, notStarted)
+    return failed && current.status === 'running' ? endRun(current, 'failed', time) : current
+  })
 }
 
-/** The workflow's return value states the open issues, which no narration line carries, and confirms the rest. */
+/** A run that did not start, such as one whose outline review the user stopped, states why. */
+function withStop(run: PaperRun, result: Record<string, unknown>): PaperRun {
+  const detail = str(result['note']) ?? str(result['error'])
+  return { ...run, stop: compact({ reason: str(result['reason'], SHORT_TEXT) ?? 'not-started', detail }) }
+}
+
+/**
+ * The workflow's return value states the open issues, which no narration line carries, and confirms the rest; a
+ * paper paused on its outline returns the review instead of an audit.
+ */
 function applyResult(run: PaperRun, result: Record<string, unknown>): PaperRun {
   const paper = isRecord(result['paper']) ? result['paper'] : {}
   const audit = isRecord(result['audit']) ? result['audit'] : {}
@@ -215,5 +231,6 @@ function applyResult(run: PaperRun, result: Record<string, unknown>): PaperRun {
       ? { entries: num(result['references']['entries']) ?? 0, missing: strings(result['references']['missing']) }
       : run.references,
     stop: stop === undefined ? run.stop : compact({ reason: str(stop['reason'], SHORT_TEXT) ?? 'unknown', detail: str(stop['detail']) }),
+    gateReview: mapGateReview(result) ?? run.gateReview,
   })
 }

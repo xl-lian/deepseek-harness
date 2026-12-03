@@ -13,6 +13,7 @@ import { StageDetails } from './campaign-parts.tsx'
 import type { RetainChild } from './MemberChild.tsx'
 import { elapsed, formatDuration } from './model.ts'
 import { Rail, StatusMark, type ResearchTranslate } from './parts.tsx'
+import { ReviewPanel, type ReviewActions } from './ReviewPanel.tsx'
 import { currentStage, stageSummary } from './summary.ts'
 
 /** Navigation a campaign round needs, already bound to its Session. */
@@ -37,6 +38,9 @@ export function RoundTags({ round, t, className }: { round: LoopRound; t: Resear
   const ensemble = round.ensemble
   return (
     <>
+      {round.review?.status === 'open'
+        ? <span className={className} data-tag="review">{t('campaign.round.awaitingReview')}</span>
+        : null}
       {round.outcome === undefined
         ? null
         : <span className={className} data-outcome={round.outcome} title={round.outcomeReason}>{t(`campaign.round.outcome.${round.outcome}`)}</span>}
@@ -89,12 +93,14 @@ export interface CampaignRoundSectionProps extends CampaignNavigation {
   readonly index: number
   /** Whether a later campaign round exists, which the ring draws as an outgoing arc. */
   readonly hasNextRound: boolean
+  /** Decide or ask about the round's review; absent when neither can be sent. */
+  readonly reviewActions?: ReviewActions | undefined
   readonly t: ResearchTranslate
 }
 
-/** Render one campaign round in the notebook frame. */
+/** Render one campaign round in the notebook frame, with its review card while the round waits on one. */
 export function CampaignRoundSection({
-  round, index, hasNextRound, openSessionFor, openFile, retainChild, t,
+  round, index, hasNextRound, openSessionFor, openFile, retainChild, reviewActions, t,
 }: CampaignRoundSectionProps): React.JSX.Element {
   const experiments = roundExperiments(round)
   const label = campaignRoundLabel(round, index, t)
@@ -122,6 +128,7 @@ export function CampaignRoundSection({
       </header>
       <Rail steps={steps} t={t} />
       {error === undefined ? null : <p className="rlc-error">{error}</p>}
+      {round.review === undefined ? null : <ReviewPanel review={round.review} actions={reviewActions} t={t} />}
       {experiments.map(experiment => (
         <ExperimentBlock
           key={experiment.key}

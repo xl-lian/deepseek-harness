@@ -7,7 +7,7 @@
 
 import { memberStage } from '../shared/labels.ts'
 import { PAPER_STAGES, PAPER_STAGE_OF, RESEARCH_STAGES, type PaperStageId, type ResearchStageId } from '../shared/constants.ts'
-import type { LoopRound } from '../shared/campaign-types.ts'
+import type { LoopReview, LoopRound } from '../shared/campaign-types.ts'
 import type {
   LedgerExperiment,
   LedgerRound,
@@ -34,15 +34,30 @@ function membersStatus(members: readonly Pick<ResearchMember, 'status'>[]): Rese
  * Status of one stage of a round.
  * @param round - the round.
  * @param stage - the stage.
- * @returns the members' status; a stage the round has moved past without members counts as completed.
+ * @param paused - the run paused the round on its experiments review, so its workflow ended before the round did.
+ * @returns the members' status; a stage the round has moved past without members counts as completed, and a stage a
+ * paused round has not reached stays pending.
  */
-export function stageStatus(round: ResearchRound, stage: ResearchStageId): ResearchStatus {
+export function stageStatus(round: ResearchRound, stage: ResearchStageId, paused = false): ResearchStatus {
   const status = membersStatus(round.members.filter(member => memberStage(member) === stage))
   if (status !== 'pending') return status
   const later = RESEARCH_STAGES.slice(RESEARCH_STAGES.indexOf(stage) + 1)
   const reached = later.some(next => round.members.some(member => memberStage(member) === next))
-  if (reached || round.status === 'completed') return 'completed'
-  return round.status === 'running' ? 'pending' : round.status
+  if (reached || (round.status === 'completed' && !paused)) return 'completed'
+  return round.status === 'running' || paused ? 'pending' : round.status
+}
+
+/**
+ * Whether a loop run paused a round on the round's experiments review; the run ended before the round's experiments,
+ * which a resumed run carries out.
+ * @param review - the run's gate review, open or already decided.
+ * @param round - one round of the run.
+ * @returns true for the round the review plans.
+ */
+export function pausedOnReview(review: LoopReview | undefined, round: ResearchRound): boolean {
+  const planned = review?.experiments
+  if (planned === undefined) return false
+  return planned.roundId !== undefined && round.roundId !== undefined ? planned.roundId === round.roundId : planned.number === round.number
 }
 
 /**
@@ -132,8 +147,8 @@ export function currentRun(view: ResearchView | undefined): ResearchRun | undefi
  * Status of one stage of a paper run.
  * @param run - the paper run.
  * @param stage - the stage.
- * @returns the members' status; a failed PDF build fails the compile stage, and a stage the run has
- *   moved past without members counts as completed.
+ * @returns the members' status; a failed PDF build fails the compile stage, a stage the run has moved past without
+ *   members counts as completed, and a stage a run paused on its outline review has not reached stays pending.
  */
 export function paperStageStatus(run: PaperRun, stage: PaperStageId): ResearchStatus {
   if (stage === 'compile' && run.compile?.status === 'failed' && run.status !== 'running') return 'failed'
@@ -141,8 +156,10 @@ export function paperStageStatus(run: PaperRun, stage: PaperStageId): ResearchSt
   if (status !== 'pending') return status
   const later = PAPER_STAGES.slice(PAPER_STAGES.indexOf(stage) + 1)
   const reached = later.some(next => run.members.some(member => PAPER_STAGE_OF[member.kind] === next))
-  if (reached || run.status === 'completed') return 'completed'
-  return run.status === 'running' ? 'pending' : run.status
+  // A resumed paper is a new run; the paused one ended at its outline.
+  const paused = run.gateReview?.gate === 'outline'
+  if (reached || (run.status === 'completed' && !paused)) return 'completed'
+  return run.status === 'running' || paused ? 'pending' : run.status
 }
 
 /**

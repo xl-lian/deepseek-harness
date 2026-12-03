@@ -28,7 +28,7 @@ function paper(status: PaperRun['status'], startedAt: number): PaperRun {
 }
 
 function view(parts: { runs?: ResearchRun[]; rounds?: LoopRound[]; papers?: PaperRun[] }): ResearchView {
-  return { v: 6, runs: parts.runs ?? [], papers: parts.papers ?? [], campaign: { rounds: parts.rounds ?? [] }, agentPreset: 'research', skillLoaded: true }
+  return { v: 9, runs: parts.runs ?? [], papers: parts.papers ?? [], campaign: { rounds: parts.rounds ?? [] }, agentPreset: 'research', skillLoaded: true }
 }
 
 /** A settable observable that counts its listeners. */

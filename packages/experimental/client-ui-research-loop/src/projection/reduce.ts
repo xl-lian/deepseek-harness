@@ -2,8 +2,9 @@
  * Pure fold from committed Session events to notebook state. It follows
  * `research-loop` workflow runs (member lifecycle, narration lines, and the
  * final return value) and the latest `sagent research status` result, then
- * hands each event to the paper-writing fold and the campaign-round fold. It
- * performs no I/O and returns the same state reference for unrelated events.
+ * hands each event to the paper-writing fold, the fold of the reviews those
+ * runs pause on, and the campaign-round fold. It performs no I/O and returns
+ * the same state reference for unrelated events.
  */
 
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
@@ -15,6 +16,7 @@ import {
   pushBounded, settled, str, strings, textOf, workflowCall,
 } from './fold-util.ts'
 import { initCampaignState, reduceCampaignEvent } from './campaign.ts'
+import { mapGateReview, reduceGateReviewEvent } from './gate-review.ts'
 import { initPaperRuns, reducePaperEvent } from './paper.ts'
 import { RESEARCH_WORKFLOW, SCIENCE_SKILLS } from '../shared/constants.ts'
 import {
@@ -43,7 +45,7 @@ const LONG_TEXT = 800
  * @returns state with no runs.
  */
 export function initResearchState(agentPreset: string | null = null): ResearchState {
-  return { v: 6, runs: [], papers: initPaperRuns(), campaign: initCampaignState(), calls: {}, agentPreset, skillLoaded: false }
+  return { v: 9, runs: [], papers: initPaperRuns(), campaign: initCampaignState(), calls: {}, agentPreset, skillLoaded: false }
 }
 
 /**
@@ -53,7 +55,7 @@ export function initResearchState(agentPreset: string | null = null): ResearchSt
  * @returns the next state, or `state` itself when the event is unrelated.
  */
 export function reduceResearchEvent(state: ResearchState, event: SessionEvent): ResearchState {
-  const next = reducePaperEvent(reduceLoopEvent(state, event), event)
+  const next = reduceGateReviewEvent(reducePaperEvent(reduceLoopEvent(state, event), event), event)
   const campaign = reduceCampaignEvent(next.campaign, event)
   return campaign === next.campaign ? next : { ...next, campaign }
 }
@@ -116,7 +118,9 @@ function onToolCall(state: ResearchState, callId: string, name: string, argument
     return { ...state, skillLoaded: true }
   }
   const loop = workflowCall(name, argumentsJson, RESEARCH_WORKFLOW)
-  if (loop !== undefined) return { ...state, calls: { ...state.calls, [callId]: compact({ purpose: 'loop' as const, workspace: loop.workspace }) } }
+  if (loop !== undefined) {
+    return { ...state, calls: { ...state.calls, [callId]: compact({ purpose: 'loop' as const, workspace: loop.workspace, saBin: loop.saBin }) } }
+  }
   const status = statusCall(name, argumentsJson)
   if (status !== undefined) return { ...state, calls: { ...state.calls, [callId]: compact({ purpose: 'status' as const, workspace: status.workspace }) } }
   return state
@@ -124,8 +128,8 @@ function onToolCall(state: ResearchState, callId: string, name: string, argument
 
 function onToolResult(state: ResearchState, callId: string, text: string, failed: boolean, time: number): ResearchState {
   const binding = state.calls[callId]
-  // A paper-writing call settles in the paper fold.
-  if (binding === undefined || binding.purpose === 'paper') return state
+  // A paper-writing call settles in the paper fold, a review suggestion in the review fold.
+  if (binding?.purpose !== 'loop' && binding?.purpose !== 'status') return state
   const { [callId]: _settled, ...calls } = state.calls
   let next: ResearchState = { ...state, calls }
   const payloads = failed ? [] : payloadsOf(text)
@@ -165,6 +169,7 @@ function onRunStart(state: ResearchState, runId: string, time: number): Research
     runId,
     callId: entry?.[0],
     workspace: entry?.[1].workspace,
+    saBin: entry?.[1].saBin,
     status: 'running' as const,
     startedAt: time,
     rounds: [],
@@ -373,6 +378,7 @@ function applyLoopResult(run: ResearchRun, result: Record<string, unknown>, time
     ...next,
     stop: stop === undefined ? next.stop : compact({ reason: str(stop['reason'], SHORT_TEXT) ?? 'unknown', detail: str(stop['detail']) }),
     answer: str(report?.['answer'], LONG_TEXT) ?? next.answer,
+    gateReview: mapGateReview(result) ?? next.gateReview,
   })
 }
 
