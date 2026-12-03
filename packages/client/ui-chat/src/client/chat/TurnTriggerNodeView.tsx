@@ -37,7 +37,7 @@ export function TurnTriggerNodeView({ node, t }: Pick<ChatNodeViewProps<'turn-tr
     <section className={css.root} data-turn-trigger data-trigger-kind={details.kind || undefined}>
       <button className={css.header} type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => { setOpen(!open) }}>
         <span className={css.icon} aria-hidden><TriggerIcon size={14} /></span>
-        <span className={css.title}>{t(details.title, details.params)}</span>
+        <span className={css.title}>{details.summary ?? t(details.title, details.params)}</span>
         <time className={css.time} dateTime={date.toISOString()}>{time}</time>
         <IconChevronDownOutlineRegular size={12} className={open ? css.openChevron : css.chevron} />
       </button>

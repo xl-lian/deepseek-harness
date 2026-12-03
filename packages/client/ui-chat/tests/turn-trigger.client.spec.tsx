@@ -99,6 +99,52 @@ describe('Turn trigger notices', () => {
     expect(view.container.textContent).toContain(explanation)
   })
 
+  it.each([
+    { locale: en, generic: 'Execution requested' },
+    { locale: zh, generic: '收到执行请求' },
+  ])('titles a plugin notice with its recorded summary instead of $generic', ({ locale, generic }) => {
+    const node = trigger({ kind: 'custom-extension', form: 'notice', summary: 'Deployment approved' })
+    expect(turnTriggerDetails(node.data)).toEqual({
+      title: 'message.trigger.request',
+      summary: 'Deployment approved',
+      explanation: 'message.trigger.explanation',
+      icon: 'request',
+      kind: 'custom-extension',
+    })
+    const view = render(<TurnTriggerNodeView node={node} t={makeTranslate(locale)} />)
+    const title = view.getByRole('button').textContent
+    expect(title).toContain('Deployment approved')
+    expect(title).not.toContain(generic)
+    expect(view.container.querySelector('[data-turn-trigger]')?.getAttribute('data-trigger-kind')).toBe('custom-extension')
+  })
+
+  it('keeps the localized title of a listed source kind that also records a notice summary', () => {
+    const node = trigger({ kind: 'tool-jobs', form: 'notice', summary: 'Job 3 finished' })
+    expect(turnTriggerDetails(node.data)).toEqual({
+      title: 'message.trigger.job', explanation: 'message.trigger.explanation', icon: 'job', kind: 'tool-jobs',
+    })
+    const view = render(<TurnTriggerNodeView node={node} t={makeTranslate(en)} />)
+    expect(view.getByRole('button').textContent).toContain('Background task updated')
+    expect(view.getByRole('button').textContent).not.toContain('Job 3 finished')
+  })
+
+  it.each([
+    { kind: 'custom-extension', summary: 'Undeclared form' },
+    { kind: 'custom-extension', form: 'relay', summary: 'Another form' },
+    { kind: 'custom-extension', form: 'notice', summary: '' },
+    { kind: 'custom-extension', form: 'notice', summary: 5 },
+    { kind: 'custom-extension', form: 'notice' },
+  ])('keeps the generic title when %j records no notice summary', (source) => {
+    const node = trigger(source)
+    const details = turnTriggerDetails(node.data)
+    expect(details).toEqual({
+      title: 'message.trigger.request', explanation: 'message.trigger.explanation', icon: 'request', kind: 'custom-extension',
+    })
+    expect('summary' in details).toBe(false)
+    const view = render(<TurnTriggerNodeView node={node} t={makeTranslate(en)} />)
+    expect(view.getByRole('button').textContent).toContain('Execution requested')
+  })
+
   it('opens the recorded notice body and closes it independently of the Turn', () => {
     const view = render(<TurnTriggerNodeView node={trigger({ kind: 'schedule' })} t={makeTranslate(en)} />)
     const button = view.getByRole('button')

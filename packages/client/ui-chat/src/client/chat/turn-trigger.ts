@@ -21,12 +21,18 @@ function goalRound(source: Record<string, unknown>): number | undefined {
 
 /**
  * Describe a waking message using its recorded source.
+ *
+ * Source kinds listed here keep their localized titles. Any other kind that
+ * declares the `notice` form carries the one-line `summary` its producer
+ * recorded, which replaces the generic request title.
  * @param node - durable context, including the original notification body.
- * @returns localized title key with its interpolation values, explanation key, source-family icon, and source kind.
+ * @returns localized title key with its interpolation values, the recorded notice summary that replaces that
+ * title, explanation key, source-family icon, and source kind.
  */
 export function turnTriggerDetails(node: ContextMessageNode): {
   title: ChatKey
   params?: Record<string, number>
+  summary?: string
   explanation: ChatKey
   icon: TurnTriggerIcon
   kind: string
@@ -76,9 +82,12 @@ export function turnTriggerDetails(node: ContextMessageNode): {
       title = 'message.trigger.plugin'
       icon = 'plugin'
       break
-    default:
+    default: {
       // Custom sources remain visible without attributing unrecorded identity or success.
+      const summary = node.form === 'notice' ? field(source, 'summary') : ''
+      if (summary !== '') return { title, summary, explanation, icon, kind }
       break
+    }
   }
   return { title, explanation, icon, kind }
 }
