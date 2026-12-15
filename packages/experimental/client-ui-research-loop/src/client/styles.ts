@@ -34,15 +34,6 @@ const ON_HUE = 'var(--dsw-alias-label-primary-inverted, #fff)'
 
 const STYLES = `
 .rl-sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
-.rl-mark-page{fill:${SURFACE};stroke:${ACCENT};stroke-width:2.5}
-.rl-mark-rule{stroke:${RULE};stroke-width:2;stroke-linecap:round;fill:none}
-.rl-mark-ring{fill:none;stroke:${INK3};stroke-width:2.6}
-.rl-mark-arrow{fill:none;stroke:${INK3};stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
-.rl-mark-bead{fill:${INK3}}
-.rl-mark-bead[data-hue="coral"]{fill:${CORAL}}
-.rl-mark-bead[data-hue="sage"]{fill:${SAGE}}
-.rl-mark-bead[data-hue="mist"]{fill:${MIST}}
-.rl-mark-bead[data-hue="lilac"]{fill:${LILAC}}
 .rl-hero-mark{display:inline-flex;align-items:center;justify-content:center}
 .rl-wordmark{display:inline-flex;flex-direction:column;justify-content:center;gap:2px;font-family:${SERIF};line-height:1;white-space:nowrap}
 .rl-wordmark-main{color:${INK};font-size:15px;font-weight:600}

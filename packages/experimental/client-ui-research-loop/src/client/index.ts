@@ -107,7 +107,7 @@ function registerUi(ctx: ClientContext): void {
   ctx.effect(() => injectStyles(), 'science-research: styles')
   installNotebookTheme(ctx)
   const t = ctx.locale.bind(NS)
-  ctx.effect(() => installDocumentBrand(`${t('brand.name')} · ${t('brand.accent')}`), 'science-research: document brand')
+  ctx.effect(() => installDocumentBrand(t('brand.name')), 'science-research: document brand')
 
   const brand = brandOccupants(() => ({ name: t('brand.name'), accent: t('brand.accent') }))
   ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.register({ name: 'sidebar.brand.mark', priority: -1 }, brand.SidebarMark))

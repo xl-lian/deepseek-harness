@@ -1,41 +1,59 @@
 /**
- * Research profile branding: a loop mark (five stage beads on a ring with an
- * arrowhead, over a ruled notebook page; four beads carry the scenario hues, and the page edge
- * the current scenario's accent),
- * the Science Agent · Research wordmark, and the document title and favicon.
+ * Foliome branding for the research profile: the helix mark (a sage and a
+ * coral strand twisted into a closed ring on a near-black tile; the desktop
+ * app's icon with a narrower margin, for small sizes), the wordmark, and the
+ * document title and favicon.
  */
 
 import type { SidebarBrandMarkOwnerProps, SidebarBrandNameOwnerProps } from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type { HeroBrandMarkOwnerProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 
-/** Bead centers clockwise from the top, each with its hue; the last bead stays neutral. */
-const BEADS: readonly (readonly [number, number, string | undefined])[] = [
-  [32, 15, 'coral'], [48.2, 26.7, 'sage'], [42, 45.8, 'mist'], [22, 45.8, 'lilac'], [15.8, 26.7, undefined],
-]
+/** One strand's half turn over the other, in the 64-unit view box; its remaining half turns are rotations about the center. */
+const OVER = 'M27.91 22.42C28.98 21.96 29.95 21.27 30.89 20.4C31.83 19.52 32.71 18.45 33.75 17.46C34.8 16.48 36.09 15.59 37.8 15.35C39.51 15.12 41.63 15.65 43.32 16.91'
+/** The half turn under the other strand that continues {@link OVER}. */
+const UNDER = 'M43.32 16.91C45.01 18.17 46.1 20.07 46.36 21.78C46.61 23.48 46.12 24.97 45.46 26.25C44.81 27.53 44.03 28.67 43.45 29.82C42.87 30.96 42.48 32.09 42.34 33.25'
+/** The middle of {@link OVER}, drawn wider in the tile color to separate it from the strand below. */
+const GAP = 'M29.39 21.61C30.15 21.1 30.86 20.46 31.56 19.74C32.27 19.02 32.96 18.22 33.75 17.46C34.55 16.71 35.47 16.02 36.63 15.63C37.79 15.23 39.22 15.16 40.67 15.58'
+/** Fixed in both theme modes, so the mark matches the app icon. */
+const TILE = '#1c1d1c'
+const SAGE = '#8fa685'
+const CORAL = '#d07a5e'
+
+/** Stroked arcs in paint order; six steps of 60 degrees alternate between the two strands. */
+const ARCS = [
+  { d: UNDER, width: 3.52, gap: false },
+  { d: GAP, width: 5.63, gap: true },
+  { d: OVER, width: 3.52, gap: false },
+].flatMap(({ d, width, gap }) => [0, 1, 2, 3, 4, 5].map(step => ({
+  d,
+  width,
+  transform: `rotate(${step * 60} 32 32)`,
+  stroke: gap ? TILE : step % 2 === 0 ? SAGE : CORAL,
+  cap: gap ? 'butt' as const : 'round' as const,
+})))
 
 /**
- * The loop mark; colors follow the active theme's ink and accent tokens.
- * Without `label` the mark is decorative and hidden from assistive technology.
+ * The helix mark. Without `label` the mark is decorative and hidden from
+ * assistive technology.
  */
-export function LoopMark({ size, label, className }: {
+export function HelixMark({ size, label, className }: {
   readonly size: number
   readonly label?: string | undefined
   readonly className?: string | undefined
 }): React.JSX.Element {
   const a11y = label === undefined ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label }
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" {...a11y} className={className === undefined ? 'rl-mark' : `rl-mark ${className}`}>
-      <rect x="3" y="3" width="58" height="58" rx="14" className="rl-mark-page" />
-      <path d="M12 52h40M12 44h6M46 44h6" className="rl-mark-rule" />
-      <circle cx="32" cy="32" r="17" className="rl-mark-ring" />
-      <path d="M41.8 18.6l4.6-1.2-.6 4.8" className="rl-mark-arrow" />
-      {BEADS.map(([x, y, hue], index) => <circle key={index} cx={x} cy={y} r={index === 0 ? 4 : 3.2} className="rl-mark-bead" data-hue={hue} />)}
+    <svg width={size} height={size} viewBox="8 8 48 48" fill="none" {...a11y} className={className}>
+      <rect x="8" y="8" width="48" height="48" rx="10.8" fill={TILE} />
+      {ARCS.map(({ d, transform, stroke, width, cap }, index) => (
+        <path key={index} d={d} transform={transform} stroke={stroke} strokeWidth={width} strokeLinecap={cap} />
+      ))}
     </svg>
   )
 }
 
 /**
- * Decorative loop mark for the right Sidebar's guide card; the card's title names it.
+ * Decorative helix mark for the right Sidebar's guide card; the card's title names it.
  * @param props - icon size (default 20) and placement class.
  * @returns the mark.
  */
@@ -43,7 +61,7 @@ export function NotebookGuideIcon({ size = 20, className }: {
   readonly size?: number | undefined
   readonly className?: string | undefined
 }): React.JSX.Element {
-  return <LoopMark size={size} className={className} />
+  return <HelixMark size={size} className={className} />
 }
 
 /** Localized brand words. */
@@ -68,8 +86,8 @@ export interface BrandOccupants {
  */
 export function brandOccupants(words: () => BrandWords): BrandOccupants {
   return {
-    SidebarMark: function SidebarLoopMark({ size }) {
-      return <LoopMark size={size} label={words().name} />
+    SidebarMark: function SidebarHelixMark({ size }) {
+      return <HelixMark size={size} label={words().name} />
     },
     SidebarName: function SidebarResearchName() {
       const { name, accent } = words()
@@ -80,10 +98,10 @@ export function brandOccupants(words: () => BrandWords): BrandOccupants {
         </span>
       )
     },
-    HeroMark: function HeroLoopMark({ size, className }) {
+    HeroMark: function HeroHelixMark({ size, className }) {
       return (
         <span className={className === undefined ? 'rl-hero-mark' : `rl-hero-mark ${className}`}>
-          <LoopMark size={size} label={words().name} />
+          <HelixMark size={size} label={words().name} />
         </span>
       )
     },
@@ -91,23 +109,32 @@ export function brandOccupants(words: () => BrandWords): BrandOccupants {
 }
 
 const FAVICON = `data:image/svg+xml,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="3" y="3" width="58" height="58" rx="14" fill="#fafaf9" stroke="#82827f" stroke-width="2.5"/><circle cx="32" cy="32" r="17" fill="none" stroke="#82827f" stroke-width="3"/><circle cx="32" cy="15" r="5" fill="#d77657"/><circle cx="48.2" cy="26.7" r="4" fill="#819778"/><circle cx="42" cy="45.8" r="4" fill="#a6bac5"/><circle cx="22" cy="45.8" r="4" fill="#b6a7c8"/><circle cx="15.8" cy="26.7" r="4" fill="#82827f"/></svg>',
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 8 48 48" fill="none"><rect x="8" y="8" width="48" height="48" rx="10.8" fill="${TILE}"/>${
+    ARCS.map(arc => `<path d="${arc.d}" transform="${arc.transform}" stroke="${arc.stroke}" stroke-width="${arc.width}" stroke-linecap="${arc.cap}"/>`).join('')}</svg>`,
 )}`
 
+/** Separates the Session title from the product title in the title the app layout writes. */
+const TITLE_SEPARATOR = ' — '
+
 /**
- * Brand the browser tab and favicon. The app rewrites the title on navigation,
- * so a head observer re-appends the suffix whenever it goes missing.
- * @param suffix - the title suffix.
- * @returns disposer restoring the previous title and icon.
+ * Brand the browser tab and favicon. The app layout writes either its product
+ * title or `<Session title> — <product title>` on navigation and language
+ * change; a head observer puts `name` in place of the product title each time.
+ * @param name - the product name to show.
+ * @returns disposer restoring the app's own title and icon.
  */
-export function installDocumentBrand(suffix: string): () => void {
-  const originalTitle = document.title
-  const suffixed = (title: string): string => (title.trim() === '' ? suffix : `${title.trim()} · ${suffix}`)
-  const keepSuffix = (): void => {
-    if (!document.title.endsWith(suffix)) document.title = suffixed(document.title)
+export function installDocumentBrand(name: string): () => void {
+  let appTitle = document.title
+  let branded: string | undefined
+  const rebrand = (): void => {
+    if (document.title === branded) return
+    appTitle = document.title
+    const end = appTitle.lastIndexOf(TITLE_SEPARATOR)
+    document.title = end < 0 ? name : `${appTitle.slice(0, end)}${TITLE_SEPARATOR}${name}`
+    branded = document.title
   }
-  const watcher = new MutationObserver(keepSuffix)
-  keepSuffix()
+  const watcher = new MutationObserver(rebrand)
+  rebrand()
   watcher.observe(document.head, { subtree: true, childList: true, characterData: true })
 
   const icons = [...document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]')]
@@ -117,7 +144,7 @@ export function installDocumentBrand(suffix: string): () => void {
 
   return () => {
     watcher.disconnect()
-    document.title = originalTitle
+    document.title = appTitle
     added?.remove()
     for (const [icon, href] of saved) {
       if (href === null) icon.removeAttribute('href')

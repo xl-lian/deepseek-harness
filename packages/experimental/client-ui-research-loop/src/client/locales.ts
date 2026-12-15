@@ -526,7 +526,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 /** English copy. */
 export const en: Record<ResearchLoopKey, string> = {
   'title': 'Research loop',
-  'brand.name': 'Science Agent',
+  'brand.name': 'Foliome',
   'brand.accent': 'Research',
   'view.loop': 'Notebook',
   'status.pending': 'Pending',
@@ -1034,7 +1034,7 @@ export const en: Record<ResearchLoopKey, string> = {
 /** Simplified Chinese copy. */
 export const zh: Record<ResearchLoopKey, string> = {
   'title': '研究循环',
-  'brand.name': 'Science Agent',
+  'brand.name': 'Foliome',
   'brand.accent': '研究',
   'view.loop': '研究笔记',
   'status.pending': '等待中',

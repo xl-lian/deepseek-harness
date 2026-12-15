@@ -4,7 +4,7 @@
 /** The notebook, dock, and Chat card render research loop state with notebook links, verdict labels, and evidence classes. */
 
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -215,9 +215,24 @@ describe('research notebook', () => {
     expect(base?.light).not.toBe(base?.dark)
   })
 
-  it('puts the four scenario hues on the beads of the mark', () => {
+  it('weaves one sage and one coral strand into the mark', () => {
     const mark = renderToStaticMarkup(<NotebookGuideIcon />)
-    expect([...mark.matchAll(/data-hue="(\w+)"/g)].map(match => match[1])).toEqual(['coral', 'sage', 'mist', 'lilac'])
+    const strokes = [...mark.matchAll(/stroke="(#\w+)"/g)].map(match => match[1])
+    expect(strokes.filter(stroke => stroke === '#8fa685')).toHaveLength(6)
+    expect(strokes.filter(stroke => stroke === '#d07a5e')).toHaveLength(6)
+  })
+
+  it('puts its name in place of the product title when the app rewrites the title', async () => {
+    document.title = 'App'
+    const dispose = installDocumentBrand('Foliome')
+    document.title = 'Fold — a study — App'
+    await vi.waitFor(() => { expect(document.title).toBe('Fold — a study — Foliome') })
+    document.title = 'App'
+    await vi.waitFor(() => { expect(document.title).toBe('Foliome') })
+    document.title = 'Fold — App'
+    await vi.waitFor(() => { expect(document.title).toBe('Fold — Foliome') })
+    dispose()
+    expect(document.title).toBe('Fold — App')
   })
 
   it('removes its styles and restores the document title and icon on dispose', () => {
@@ -225,8 +240,8 @@ describe('research notebook', () => {
     const icon = Object.assign(document.createElement('link'), { rel: 'icon', href: 'https://example.test/a.png' })
     document.head.append(icon)
     const disposeStyles = injectStyles()
-    const disposeBrand = installDocumentBrand('Science Agent · Research')
-    expect(document.title).toBe('App · Science Agent · Research')
+    const disposeBrand = installDocumentBrand('Foliome')
+    expect(document.title).toBe('Foliome')
     expect(document.querySelectorAll('style[data-research-loop-styles]')).toHaveLength(1)
     disposeStyles()
     disposeBrand()
