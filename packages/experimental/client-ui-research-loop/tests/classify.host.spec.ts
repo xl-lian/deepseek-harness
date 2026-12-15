@@ -111,13 +111,28 @@ describe('classifyToolCall', () => {
     expect(classifications[1]?.roundId).toBe('rd-1')
   })
 
-  it('classifies only a review suggestion with a literal review id', () => {
+  it('classifies only a review suggestion or decision with a literal review id', () => {
     const classify = (command: string) => classifyToolCall('bash', JSON.stringify({ command }))
     expect(classify('sagent -w /ws review suggest rv-1 --file - --json <<\'SA_JSON\'\n{}\nSA_JSON')).toEqual([{
       purpose: 'review-suggest', role: 'orchestrator', agent: 'sagent', label: 'sagent review suggest', reviewId: 'rv-1', anchors: false,
     }])
     expect(classify('sagent review suggest "$REVIEW" --file -')).toEqual([])
-    expect(classify('sagent review show rv-1 --json && sagent review decide rv-1 --file -')).toEqual([])
+    expect(classify('sagent review show rv-1 --json && sagent review decide rv-1 --file -')).toEqual([{
+      purpose: 'review-decide', role: 'orchestrator', agent: 'sagent', label: 'sagent review decide', reviewId: 'rv-1', anchors: false, roundId: undefined,
+    }])
+    expect(classify('sagent review decide "$REVIEW" --file -')).toEqual([])
+  })
+
+  it('reads script arguments given as JSON text, ignores empty fields, and drops paths too long to keep', () => {
+    const [text] = classifyToolCall('workflow', JSON.stringify({
+      name: 'science-campaign',
+      args: JSON.stringify({ workspace: '/ws', saBin: '', mode: '', resume: { reviewId: '' } }),
+    }))
+    expect(text).toMatchObject({ purpose: 'workflow', workspace: '/ws', saBin: undefined, mode: undefined, resumeReviewId: undefined })
+    const [long] = classifyToolCall('workflow', JSON.stringify({ name: 'science-campaign', args: { workspace: `/${'w'.repeat(4096)}`, saBin: '/bin/sagent' } }))
+    expect(long).toMatchObject({ workspace: undefined, saBin: '/bin/sagent' })
+    const [none] = classifyToolCall('workflow', JSON.stringify({ name: 'science-campaign', args: 7 }))
+    expect(none).toMatchObject({ purpose: 'workflow', workspace: undefined })
   })
 
   it('classifies MCP science-agent tools by action', () => {

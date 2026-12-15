@@ -45,7 +45,7 @@ const LONG_TEXT = 800
  * @returns state with no runs.
  */
 export function initResearchState(agentPreset: string | null = null): ResearchState {
-  return { v: 9, runs: [], papers: initPaperRuns(), campaign: initCampaignState(), calls: {}, agentPreset, skillLoaded: false }
+  return { v: 10, runs: [], papers: initPaperRuns(), campaign: initCampaignState(), calls: {}, agentPreset, skillLoaded: false }
 }
 
 /**

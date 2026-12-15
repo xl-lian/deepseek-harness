@@ -110,6 +110,20 @@ describe('hypotheses review', () => {
     expect((view.getByRole('button', { name: 'Stop campaign' }) as HTMLButtonElement).disabled).toBe(false)
   })
 
+  it.each([
+    { reason: 'expired' as const, text: 'This review expired because its round already ended in the workspace.' },
+    { reason: 'not-open' as const, text: 'This review was already decided.' },
+  ])('locks the card and drops its draft when the workspace refuses the review as $reason', async ({ reason, text }) => {
+    const message = `review rv-1 is ${reason}`
+    const actions = actionsSpy({ status: 'refused', reason, message })
+    const view = render(<ReviewPanel review={hypotheses} actions={actions} t={t} />)
+    await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Stop campaign' })) })
+    expect(view.getByRole('alert').textContent).toBe(`${text}${message}`)
+    expect((view.getByRole('button', { name: 'Stop campaign' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((view.getByRole('button', { name: 'Approve and run' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(actions.forget).toHaveBeenCalledExactlyOnceWith('rv-1')
+  })
+
   it('edits a prediction, removes an added hypothesis, and reports an unreachable Host', async () => {
     const actions = { ...actionsSpy(), decide: vi.fn<ReviewActions['decide']>(async () => { throw new Error('offline') }) }
     const view = render(<ReviewPanel review={hypotheses} actions={actions} t={t} />)

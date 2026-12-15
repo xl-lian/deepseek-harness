@@ -284,7 +284,7 @@ const paperRun: PaperRun = {
   gateReview: outline,
 }
 
-const view: ResearchView = { v: 9, runs: [researchRun], papers: [paperRun], campaign: { rounds: [] }, agentPreset: 'research', skillLoaded: true }
+const view: ResearchView = { v: 10, runs: [researchRun], papers: [paperRun], campaign: { rounds: [] }, agentPreset: 'research', skillLoaded: true }
 
 describe('chat cards and inbox', () => {
   it('shows the review a research run or paper waits on in its chat card', async () => {

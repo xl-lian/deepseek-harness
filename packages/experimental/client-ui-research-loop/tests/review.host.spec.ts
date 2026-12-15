@@ -195,7 +195,113 @@ describe('review fold', () => {
     expect(reviewOf(answered)?.askedAt).toBeUndefined()
     expect(reviewOf(answered)).toEqual(reviewOf(paused))
   })
+
+  it('opens the review of a later round a resumed campaign paused on with the call\'s workspace and executable', () => {
+    const resumed = [
+      campaignCall('call-r', { ...campaignArgs, resume: { reviewId: 'rv-1' } }),
+      event('tool-workflow/run-start', { runId: 'run-r', name: 'science-campaign' }),
+      event('tool-workflow/log', { runId: 'run-r', message: 'Round 1: rd-a mode=full — ' }),
+      event('tool-workflow/log', { runId: 'run-r', message: 'Round 2: rd-b mode=full — highest UCB' }),
+      event('tool-workflow/run-end', { runId: 'run-r', stopReason: 'completed' }),
+      toolResult('call-r', laterPause),
+    ].reduce(reduceCampaignEvent, pausedState())
+    const later = resumed.rounds.find(round => round.roundId === 'rd-b')
+    expect(later?.workflow).toMatchObject({ callId: 'call-r', runId: 'run-r', workspace: '/ws', saBin: '/opt/bin/sagent' })
+    expect(later?.review).toMatchObject({ reviewId: 'rv-2', status: 'open' })
+    expect(resumed.rounds.filter(round => round.roundId === 'rd-a').map(round => round.review?.reviewId)).toEqual(['rv-1', undefined])
+    expect(resumed.calls).toEqual({})
+  })
+
+  it('settles a campaign call that failed on the round its run had reached', () => {
+    const failed = [
+      campaignCall('call-c'),
+      event('tool-workflow/run-start', { runId: 'run-c', name: 'science-campaign' }),
+      event('tool-workflow/log', { runId: 'run-c', message: 'Round 1: rd-a mode=full — ' }),
+      event('tool-workflow/log', { runId: 'run-c', message: 'Round 2: rd-b mode=full — ' }),
+      event('tool/result', {
+        turn: 1, step: 1,
+        message: { role: 'tool', source: { kind: 'tool', callId: 'call-c' }, toolCallId: 'call-c', content: [{ type: 'text', text: 'engine crashed' }], isError: true },
+      }),
+    ].reduce(reduceCampaignEvent, initCampaignState())
+    expect(failed.rounds.map(round => [round.roundId, round.status, round.workflow?.error])).toEqual([
+      ['rd-a', 'completed', undefined],
+      ['rd-b', 'failed', 'engine crashed'],
+    ])
+  })
+
+  it('keeps the call binding of a round it does not split', () => {
+    // A direct round begun by hand holds the call binding of the workflow it did not start.
+    const state = [
+      campaignCall('call-c'),
+      event('tool-workflow/run-start', { runId: 'run-c', name: 'science-campaign' }),
+      event('tool-workflow/log', { runId: 'run-c', message: 'Round 1: rd-a mode=full — ' }),
+    ].reduce(reduceCampaignEvent, initCampaignState())
+    const rebound: CampaignState = { ...state, calls: { 'call-c': { roundId: 'round-other', purposes: ['workflow'] } } }
+    const split = reduceCampaignEvent(rebound, event('tool-workflow/log', { runId: 'run-c', message: 'Round 2: rd-b mode=full — ' }))
+    expect(split.calls).toEqual(rebound.calls)
+    const unbound: CampaignState = { ...state, calls: {} }
+    expect(reduceCampaignEvent(unbound, event('tool-workflow/log', { runId: 'run-c', message: 'Round 2: rd-b mode=full — ' })).calls).toEqual({})
+    // A run whose call the log never showed splits its rounds without a call to carry.
+    const orphan = [
+      event('tool-workflow/run-start', { runId: 'run-o', name: 'science-campaign' }),
+      event('tool-workflow/log', { runId: 'run-o', message: 'Round 1: rd-a mode=full — ' }),
+      event('tool-workflow/log', { runId: 'run-o', message: 'Round 2: rd-b mode=full — ' }),
+    ].reduce(reduceCampaignEvent, initCampaignState())
+    expect(orphan.rounds.map(round => [round.roundId, round.workflow?.runId, round.workflow?.callId, round.workflow?.workspace])).toEqual([
+      ['rd-a', 'run-o', undefined, undefined],
+      ['rd-b', 'run-o', undefined, undefined],
+    ])
+  })
+
+  it('opens the review a background campaign returned on its newest card for the round', () => {
+    const resumed = [
+      campaignCall('call-r', { ...campaignArgs, resume: { reviewId: 'rv-1' }, run_in_background: true }),
+      toolResult('call-r', 'Started in the background as job j-1'),
+      event('tool-workflow/run-start', { runId: 'run-r', name: 'science-campaign' }),
+      event('tool-workflow/log', { runId: 'run-r', message: 'Round 1: rd-a mode=full — ' }),
+      event('tool-workflow/run-end', { runId: 'run-r', stopReason: 'completed' }),
+    ].reduce(reduceCampaignEvent, pausedState())
+    const retry = { ...pausedCampaign, review: { ...pausedHypotheses, reviewId: 'rv-2' } }
+    const reopened = reduceCampaignEvent(resumed, toolResult('call-j', retry))
+    expect(reopened.rounds.filter(round => round.roundId === 'rd-a').map(round => [round.review?.reviewId, round.review?.status]))
+      .toEqual([['rv-1', 'resumed'], ['rv-2', 'open']])
+    // A paused research loop names no campaign: its review is not a campaign round's.
+    const loop = { started: true, paused: true, review: { reviewId: 'rv-e', gate: 'experiments', roundId: 'rd-a' } }
+    expect(reduceCampaignEvent(resumed, toolResult('call-j', loop))).toBe(resumed)
+    // A paused campaign that names no round opens its review on the newest workflow card, and on none without one.
+    const unnamed = { ...pausedCampaign, review: { ...pausedHypotheses, reviewId: 'rv-3', roundId: undefined } }
+    expect(reduceCampaignEvent(resumed, toolResult('call-j', unnamed)).rounds.at(-1)?.review?.reviewId).toBe('rv-3')
+    const empty = initCampaignState()
+    expect(reduceCampaignEvent(empty, toolResult('call-j', unnamed))).toBe(empty)
+  })
+
+  it('closes a review that a shell sagent review decide decided', () => {
+    const paused = pausedState()
+    const decideCall = (callId: string, reviewId: string): SessionEvent => event('tool/call', {
+      turn: 2, step: 1, callId, name: 'bash',
+      arguments: JSON.stringify({ command: `/opt/bin/sagent -w /ws review decide ${reviewId} --file - --json <<'SA_JSON'\n{"action": "stop"}\nSA_JSON` }),
+    })
+    const decided = [decideCall('call-d', 'rv-1'), toolResult('call-d', { ok: true, data: { review_id: 'rv-1', status: 'decided', decision: { action: 'stop' } } })]
+      .reduce(reduceCampaignEvent, paused)
+    expect(reviewOf(decided)).toMatchObject({ status: 'decided', action: 'stop' })
+    expect(decided.calls).toEqual({})
+    const rejected = [decideCall('call-d', 'rv-1'), toolResult('call-d', { ok: false, error: { code: 'STATE_CONFLICT', message: 'review rv-1 is expired, not open' } })]
+      .reduce(reduceCampaignEvent, paused)
+    expect(reviewOf(rejected)?.status).toBe('open')
+    const failed = [decideCall('call-d', 'rv-1'), event('tool/result', {
+      turn: 2, step: 1,
+      message: {
+        role: 'tool', source: { kind: 'tool', callId: 'call-d' }, toolCallId: 'call-d',
+        content: [{ type: 'text', text: JSON.stringify({ ok: true, data: { review_id: 'rv-1', decision: { action: 'stop' } } }) }], isError: true,
+      },
+    })].reduce(reduceCampaignEvent, paused)
+    expect(reviewOf(failed)?.status).toBe('open')
+    expect(reduceCampaignEvent(paused, decideCall('call-d', 'rv-other'))).toBe(paused)
+  })
 })
+
+/** A resumed campaign that ran round rd-a and paused round rd-b on review rv-2. */
+const laterPause = { ...pausedCampaign, review: { ...pausedHypotheses, reviewId: 'rv-2', roundId: 'rd-b' } }
 
 /** A suggestion without the log time it was recorded at. */
 function untimed(suggestion: LoopSuggestion | undefined): Omit<LoopSuggestion, 'at'> | undefined {
@@ -348,6 +454,43 @@ function logPausedRound(agent: Agent, payload: object = pausedCampaign, args: ob
 }
 
 describe('review service', () => {
+  it('records a decision on a later round of a resumed campaign with the call\'s workspace and executable', async () => {
+    const f = await serviceFixture()
+    logPausedRound(f.agent)
+    await expect(f.service.decideReview(f.agent, 'rv-1', approve)).resolves.toEqual({ status: 'recorded' })
+    logWorkflow(f.agent, {
+      callId: 'call-r', runId: 'run-r', name: 'science-campaign', args: { ...campaignArgs, resume: { reviewId: 'rv-1' } },
+      logs: ['Round 1: rd-a mode=full — ', 'Round 2: rd-b mode=full — highest UCB'], payload: laterPause,
+    })
+    await expect(f.service.decideReview(f.agent, 'rv-2', { gate: 'hypotheses', action: 'stop' })).resolves.toEqual({ status: 'recorded' })
+    expect(f.spawns[1]?.argv).toEqual(['/usr/bin/confine', '/opt/bin/sagent', '-w', '/ws', 'review', 'decide', 'rv-2', '--file', '-', '--json'])
+    expect(JSON.stringify(f.followups[1]?.content)).toContain('review rv-2 of round rd-b')
+    expect(f.service.askReview(f.agent, 'rv-2', 'why p2?')).toEqual({ status: 'sent' })
+    expect(JSON.stringify(f.followups[2]?.content)).toContain('/opt/bin/sagent -w /ws review suggest rv-2')
+  })
+
+  it.each([
+    { status: 'expired', reason: 'expired' },
+    { status: 'decided', reason: 'not-open' },
+    { status: 'applied', reason: 'not-open' },
+  ])('refuses as $reason when sagent reports the review $status', async ({ status, reason }) => {
+    const message = `review rv-1 is ${status}, not open`
+    const f = await serviceFixture({ exitCode: 7, stdout: JSON.stringify({ ok: false, error: { code: 'STATE_CONFLICT', message, details: { status } } }) })
+    logPausedRound(f.agent)
+    await expect(f.service.decideReview(f.agent, 'rv-1', approve)).resolves.toEqual({ status: 'refused', reason, message })
+    expect(f.followups).toEqual([])
+  })
+
+  it.each([
+    { name: 'another conflict', error: { code: 'STATE_CONFLICT', message: 'round busy', details: { status: 'open' } } },
+    { name: 'a conflict without details', error: { code: 'STATE_CONFLICT', message: 'round busy', details: null } },
+    { name: 'a conflict whose details name no status', error: { code: 'STATE_CONFLICT', message: 'round busy', details: { round: 'rd-a' } } },
+    { name: 'a usage error with a status', error: { code: 'USAGE', message: 'round busy', details: { status: 'expired' } } },
+  ])('reports $name as invalid', async ({ error }) => {
+    const f = await serviceFixture({ exitCode: 7, stdout: JSON.stringify({ ok: false, error }) })
+    logPausedRound(f.agent)
+    await expect(f.service.decideReview(f.agent, 'rv-1', approve)).resolves.toEqual({ status: 'refused', reason: 'invalid', message: 'round busy' })
+  })
   it('records the decision in the confined sagent and queues the resume message', async () => {
     const f = await serviceFixture()
     logPausedRound(f.agent)

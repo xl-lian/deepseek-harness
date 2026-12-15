@@ -262,7 +262,13 @@ export function useDraftField<K extends keyof ReviewCardDraft>(
   return [written ?? fallback, set]
 }
 
-/** Send a decision and keep the card's phase in step with the answer; a recorded decision drops the draft. */
+/** Refusals after which the review cannot take any decision here: the workspace closed it or already decided it. */
+const FINAL_REFUSALS: ReadonlySet<ReviewRefusal> = new Set(['expired', 'not-open'])
+
+/**
+ * Send a decision and keep the card's phase in step with the answer; a recorded decision, or a refusal that closes the
+ * review for good, drops the draft.
+ */
 function useDecision(review: LoopReview, actions: ReviewActions | undefined): {
   phase: Phase
   send: (decision: AnyReviewDecision) => void
@@ -273,7 +279,7 @@ function useDecision(review: LoopReview, actions: ReviewActions | undefined): {
     setPhase({ kind: 'sending' })
     actions.decide(review.reviewId, decision).then(
       (result) => {
-        if (result.status === 'recorded') actions.forget(review.reviewId)
+        if (result.status === 'recorded' || FINAL_REFUSALS.has(result.reason)) actions.forget(review.reviewId)
         setPhase(result.status === 'recorded' ? { kind: 'recorded', action: decision.action } : { kind: 'refused', reason: result.reason, message: result.message })
       },
       () => { setPhase({ kind: 'refused', reason: 'unavailable' }) },
@@ -288,7 +294,7 @@ export interface ReviewCardState {
   readonly actions: ReviewActions | undefined
   readonly record: ReviewDraft
   readonly phase: Phase
-  /** No decision can be sent: no Remote, one in flight, or one recorded. */
+  /** No decision can be sent: no Remote, one in flight, one recorded, or the workspace closed the review. */
   readonly locked: boolean
   readonly send: (decision: AnyReviewDecision) => void
   /** The newest suggestion unless the user dismissed it; a newer suggestion shows again. */
@@ -311,7 +317,8 @@ export function useReviewCard(review: LoopReview, actions: ReviewActions | undef
     actions,
     record,
     phase,
-    locked: actions === undefined || phase.kind === 'sending' || phase.kind === 'recorded',
+    locked: actions === undefined || phase.kind === 'sending' || phase.kind === 'recorded'
+      || (phase.kind === 'refused' && FINAL_REFUSALS.has(phase.reason)),
     send,
     suggestion: review.suggestion?.suggestionId === dismissed ? undefined : review.suggestion,
     dismiss: setDismissed,

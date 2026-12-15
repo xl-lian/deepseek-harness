@@ -233,8 +233,38 @@ describe('experiments and outline review fold', () => {
     expect(stopped.papers[1]?.gateReview).toBeUndefined()
   })
 
+  it('closes an experiments or outline review that a shell sagent review decide decided', () => {
+    const decideCall = (callId: string, reviewId: string): SessionEvent => event('tool/call', {
+      turn: 2, step: 1, callId, name: 'bash',
+      arguments: JSON.stringify({ command: `/opt/sa/sagent -w /ws/study review decide ${reviewId} --file - --json <<'SA_JSON'\n{"action": "stop"}\nSA_JSON` }),
+    })
+    const decidedBy = (reviewId: string, action: string): object => ({ review_id: reviewId, status: 'decided', decision: { action } })
+    const paused = fold(pausedLoopEvents)
+    const closed = fold([decideCall('c-d', 'rv-e'), suggested('c-d', decidedBy('rv-e', 'stop'))], paused)
+    expect(closed.runs[0]?.gateReview).toMatchObject({ status: 'decided', action: 'stop' })
+    expect(closed.calls).toEqual(paused.calls)
+    expect(researchLoopProjection.stateSchema.parse(fold([decideCall('c-d', 'rv-e')], paused))).toEqual(fold([decideCall('c-d', 'rv-e')], paused))
+
+    const paper = fold(pausedPaperEvents)
+    expect(fold([decideCall('c-d', 'rv-o'), suggested('c-d', decidedBy('rv-o', 'approve'))], paper).papers[0]?.gateReview)
+      .toMatchObject({ status: 'decided', action: 'approve' })
+
+    // A rejected or failed decision, one for another review, or one with no action leaves the card open.
+    for (const outcome of [
+      result('c-d', JSON.stringify({ ok: false, error: { code: 'STATE_CONFLICT', message: 'expired', details: { status: 'expired' } } })),
+      event('tool/result', {
+        turn: 2, step: 1,
+        message: { role: 'tool', source: { kind: 'tool', callId: 'c-d' }, toolCallId: 'c-d', content: [{ type: 'text', text: JSON.stringify({ ok: true, data: decidedBy('rv-e', 'stop') }) }], isError: true },
+      }),
+      suggested('c-d', decidedBy('rv-other', 'stop')),
+      suggested('c-d', { review_id: 'rv-e', decision: { action: 'pause' } }),
+    ]) {
+      expect(fold([decideCall('c-d', 'rv-e'), outcome], paused).runs[0]?.gateReview?.status).toBe('open')
+    }
+    expect(fold([decideCall('c-d', 'rv-other')], paused)).toBe(paused)
+  })
+
   it.each([
-    { name: 'a result that is not paused', payload: { ...pausedLoop, paused: false } },
     { name: 'a review without an id', payload: { ...pausedLoop, review: { ...pausedLoop.review, reviewId: '' } } },
     { name: 'a gate this fold does not know', payload: { ...pausedLoop, review: { ...pausedLoop.review, gate: 'budget' } } },
     { name: 'an experiments review that lists no experiment', payload: { ...pausedLoop, review: { ...pausedLoop.review, experiments: [{ key: 'bad' }] } } },

@@ -594,6 +594,7 @@ export type CallPurpose =
   | 'verifier'
   | 'statistician'
   | 'review-suggest'
+  | 'review-decide'
   | 'ignore'
 
 /** Campaign fold state, nested in the notebook projection's persisted state. */

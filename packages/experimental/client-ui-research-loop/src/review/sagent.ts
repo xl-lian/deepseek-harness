@@ -30,10 +30,10 @@ export interface SagentSpec {
   readonly stdin?: string
 }
 
-/** What `sagent --json` printed: its data, or the error it reported. */
+/** What `sagent --json` printed: its data, or the error it reported with its structured details. */
 export type SagentOutcome =
   | { readonly ok: true; readonly data: unknown }
-  | { readonly ok: false; readonly code: string; readonly message: string }
+  | { readonly ok: false; readonly code: string; readonly message: string; readonly details?: unknown }
 
 /** A command that did not produce a `sagent --json` envelope. */
 export class SagentUnavailableError extends Error {}
@@ -168,7 +168,7 @@ function parseEnvelope(text: string): SagentOutcome | undefined {
   const error = 'error' in parsed && typeof parsed.error === 'object' && parsed.error !== null ? parsed.error : {}
   const code = 'code' in error && typeof error.code === 'string' ? error.code : 'UNKNOWN'
   const message = 'message' in error && typeof error.message === 'string' ? error.message : 'sagent rejected the decision'
-  return { ok: false, code, message }
+  return 'details' in error ? { ok: false, code, message, details: error.details } : { ok: false, code, message }
 }
 
 /**

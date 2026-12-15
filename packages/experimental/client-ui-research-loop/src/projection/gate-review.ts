@@ -11,7 +11,7 @@ import { classifyToolCall } from '../shared/classify.ts'
 import { PAPER_WORKFLOW, RESEARCH_WORKFLOW } from '../shared/constants.ts'
 import type {} from '../shared/review.ts'
 import type { PaperRun, ResearchRun, ResearchState } from '../shared/schema.ts'
-import { experimentRole, mapSuggestion, outlineKind } from './campaign.ts'
+import { experimentRole, decidedReview, mapSuggestion, outlineKind } from './campaign.ts'
 import { SHORT_TEXT, compact, isRecord, num, payloadsOf, str, textOf, workflowCall } from './fold-util.ts'
 
 /** A review lists at most this many planned experiments or outline items, as `sagent review open` accepts. */
@@ -96,7 +96,7 @@ export function reduceGateReviewEvent(state: ResearchState, event: SessionEvent)
       return onToolCall(state, event.data.callId, event.data.name, event.data.arguments)
     case 'tool/result': {
       const { message } = event.data
-      return onSuggestResult(state, message.toolCallId, textOf(message.content), message.isError === true, event.time)
+      return onCommandResult(state, message.toolCallId, textOf(message.content), message.isError === true, event.time)
     }
     case 'user/message': {
       const source = event.data.source
@@ -113,7 +113,10 @@ export function reduceGateReviewEvent(state: ResearchState, event: SessionEvent)
   }
 }
 
-/** A call that resumes a review marks it resumed; a `sagent review suggest` call for an open review binds its result. */
+/**
+ * A call that resumes a review marks it resumed; a `sagent review suggest` or `sagent review decide` call for an open
+ * review binds its result.
+ */
 function onToolCall(state: ResearchState, callId: string, name: string, argumentsJson: string): ResearchState {
   const resumed = workflowCall(name, argumentsJson, RESEARCH_WORKFLOW)?.resumeReviewId
     ?? workflowCall(name, argumentsJson, PAPER_WORKFLOW)?.resumeReviewId
@@ -121,18 +124,27 @@ function onToolCall(state: ResearchState, callId: string, name: string, argument
     return updateGateReviews(state, resumed, review => (review.status === 'resumed' ? review : { ...review, status: 'resumed' }))
   }
   if (state.calls[callId] !== undefined) return state
-  const reviewId = classifyToolCall(name, argumentsJson).find(entry => entry.purpose === 'review-suggest')?.reviewId
-  if (reviewId === undefined || !gateReviews(state).some(review => review.reviewId === reviewId && review.status === 'open')) return state
-  return { ...state, calls: { ...state.calls, [callId]: { purpose: 'suggest', reviewId } } }
+  const command = classifyToolCall(name, argumentsJson).find(entry => entry.purpose === 'review-suggest' || entry.purpose === 'review-decide')
+  const reviewId = command?.reviewId
+  if (command === undefined || reviewId === undefined || !gateReviews(state).some(review => review.reviewId === reviewId && review.status === 'open')) {
+    return state
+  }
+  const purpose = command.purpose === 'review-decide' ? 'decide' as const : 'suggest' as const
+  return { ...state, calls: { ...state.calls, [callId]: { purpose, reviewId } } }
 }
 
-function onSuggestResult(state: ResearchState, callId: string, text: string, failed: boolean, time: number): ResearchState {
+function onCommandResult(state: ResearchState, callId: string, text: string, failed: boolean, time: number): ResearchState {
   const binding = state.calls[callId]
-  if (binding?.purpose !== 'suggest') return state
+  if (binding?.purpose !== 'suggest' && binding?.purpose !== 'decide') return state
   const { [callId]: _settled, ...calls } = state.calls
   const next: ResearchState = { ...state, calls }
-  const suggestion = failed ? undefined : payloadsOf(text).map(payload => mapSuggestion(payload, time)).find(value => value !== undefined)
   const reviewId = binding.reviewId
+  const payloads = failed ? [] : payloadsOf(text)
+  if (binding.purpose === 'decide') {
+    const decided = payloads.map(decidedReview).find(value => value !== undefined && value.reviewId === reviewId)
+    return decided === undefined ? next : onDecided(next, decided.reviewId, decided.action)
+  }
+  const suggestion = payloads.map(payload => mapSuggestion(payload, time)).find(value => value !== undefined)
   if (suggestion === undefined || reviewId === undefined) return next
   return updateGateReviews(next, reviewId, review => (review.status === 'open' ? { ...review, suggestion } : review))
 }

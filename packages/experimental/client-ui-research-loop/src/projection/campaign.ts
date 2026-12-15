@@ -167,6 +167,18 @@ function onReviewDecided(state: CampaignState, reviewId: string, action: ReviewA
   return updateReviews(state, reviewId, review => (review.status === 'open' ? { ...review, status: 'decided', action } : review))
 }
 
+/**
+ * The review a `sagent review decide --json` result recorded a decision on, and the decided action.
+ * @param payload - the envelope's data, the review as sagent shows it after the decision.
+ * @returns the review id and action, or undefined when the payload names no decided review.
+ */
+export function decidedReview(payload: Record<string, unknown>): { readonly reviewId: string; readonly action: ReviewAction } | undefined {
+  const reviewId = str(payload['review_id'])
+  const decision = isRecord(payload['decision']) ? payload['decision'] : undefined
+  const action = reviewAction(decision?.['action'])
+  return reviewId === undefined || action === undefined ? undefined : { reviewId, action }
+}
+
 function clip(text: string, limit: number): string {
   return text.length <= limit ? text : `${text.slice(0, limit)}…`
 }
@@ -412,9 +424,9 @@ function applyClassification(
     return bindCall(withRound(state, round), callId, round.id, ['round-begin'])
   }
 
-  if (classification.purpose === 'review-suggest') {
+  if (classification.purpose === 'review-suggest' || classification.purpose === 'review-decide') {
     const round = state.rounds.findLast(candidate => candidate.review?.reviewId === classification.reviewId)
-    return round?.review?.status === 'open' ? bindCall(state, callId, round.id, ['review-suggest']) : state
+    return round?.review?.status === 'open' ? bindCall(state, callId, round.id, [classification.purpose]) : state
   }
 
   if (classification.purpose === 'ignore') return state
@@ -622,6 +634,8 @@ function onRunLog(state: CampaignState, runId: string, message: string, time: nu
   if (round === undefined || round.roundId === roundId) return state
   if (round.roundId === undefined) return withRound(state, { ...round, roundId, mode: round.mode ?? mode })
   const closed = withRound(state, recomputeStages({ ...round, endedAt: round.endedAt ?? time }))
+  // The next round runs under the same workflow call: it keeps the call, workspace, and executable the call named.
+  const callId = round.workflow?.callId
   const next: LoopRound = {
     id: `round-run-${runId}-${number}`,
     roundId,
@@ -631,10 +645,15 @@ function onRunLog(state: CampaignState, runId: string, message: string, time: nu
     anchor: round.anchor,
     suppressedAnchors: [],
     stages: emptyStages(),
-    workflow: { runId, startedAt: time },
+    workflow: compact({ callId, runId, startedAt: time, workspace: round.workflow?.workspace, saBin: round.workflow?.saBin }),
   }
   const opened = withRound(closed, next)
-  return { ...opened, runs: { ...opened.runs, [runId]: next.id } }
+  // The call's result settles on the round the run is in when it returns, not on the round it started.
+  const binding = callId === undefined ? undefined : opened.calls[callId]
+  const calls = callId !== undefined && binding !== undefined && binding.roundId === round.id
+    ? { ...opened.calls, [callId]: { ...binding, roundId: next.id } }
+    : opened.calls
+  return { ...opened, calls, runs: { ...opened.runs, [runId]: next.id } }
 }
 
 interface WorkflowAgentStartData {
@@ -876,17 +895,20 @@ function onToolResult(
   const payloads = extractPayloads(text)
   if (binding === undefined) {
     // A background workflow's structured return arrives through the job output
-    // tool, not the original workflow call. Match it by the returned round id.
-    const workflowPayload = payloads.find(
-      payload => typeof payload['started'] === 'boolean' && typeof payload['roundId'] === 'string',
-    )
+    // tool, not the original workflow call. Match it by the returned round id:
+    // a round's own result names it, a paused campaign (which names its
+    // campaign, unlike a paused research loop) names it on its review.
+    const workflowPayload = payloads.find(payload => typeof payload['started'] === 'boolean'
+      && (typeof payload['roundId'] === 'string' || (typeof payload['campaignId'] === 'string' && isRecord(payload['review']))))
     if (workflowPayload === undefined) return next
-    const roundId = str(workflowPayload['roundId'])
+    const paused = isRecord(workflowPayload['review']) ? workflowPayload['review'] : undefined
+    const roundId = str(workflowPayload['roundId']) ?? str(paused?.['roundId'])
+    // A resumed round has one card per call; the newest is the one this result belongs to.
     const target = roundId === undefined
       ? undefined
-      : state.rounds.find(round => round.roundId === roundId)
-    const round = target ?? [...state.rounds].reverse().find(candidate => candidate.workflow !== undefined)
-    return round === undefined ? next : applyWorkflowResult(state, round.id, workflowPayload, failed, time)
+      : next.rounds.findLast(round => round.roundId === roundId)
+    const round = target ?? next.rounds.findLast(candidate => candidate.workflow !== undefined)
+    return round === undefined ? next : applyWorkflowResult(next, round.id, workflowPayload, failed, time)
   }
 
   if (payloads.length > 0) {
@@ -1114,6 +1136,10 @@ function applyPayload(
       const suggestion = failed ? undefined : mapSuggestion(payload, time)
       if (reviewId === undefined || suggestion === undefined) return state
       return updateReviews(state, reviewId, review => (review.status === 'open' ? { ...review, suggestion } : review))
+    }
+    case 'review-decide': {
+      const decided = failed ? undefined : decidedReview(payload)
+      return decided === undefined ? state : onReviewDecided(state, decided.reviewId, decided.action)
     }
     case 'hypothesis':
     case 'ignore':

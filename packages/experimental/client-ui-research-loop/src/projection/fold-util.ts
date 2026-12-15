@@ -5,6 +5,7 @@
  */
 
 import type { ContentBlock } from '@deepseek-ai/dsh-llm/types'
+import { pathField, workflowScriptArgs } from '../shared/classify.ts'
 import type { ResearchStatus } from '../shared/schema.ts'
 
 /** Longest list a fold keeps from one payload. */
@@ -151,9 +152,9 @@ export function workflowCall(name: string, argumentsJson: string, workflow: stri
   if (args === undefined) return undefined
   const meta = isRecord(args['meta']) ? args['meta'] : undefined
   if (args['name'] !== workflow && meta?.['name'] !== workflow) return undefined
-  const scriptArgs = isRecord(args['args']) ? args['args'] : parseObject(typeof args['args'] === 'string' ? args['args'] : '')
+  const scriptArgs = workflowScriptArgs(args)
   const resume = isRecord(scriptArgs?.['resume']) ? scriptArgs['resume'] : undefined
-  return { workspace: str(scriptArgs?.['workspace']), saBin: str(scriptArgs?.['saBin']), resumeReviewId: str(resume?.['reviewId'], SHORT_TEXT) }
+  return { workspace: pathField(scriptArgs, 'workspace'), saBin: pathField(scriptArgs, 'saBin'), resumeReviewId: str(resume?.['reviewId'], SHORT_TEXT) }
 }
 
 /** Arguments of a saved workflow call the notebook folds read. */

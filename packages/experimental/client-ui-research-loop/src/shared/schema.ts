@@ -252,10 +252,10 @@ export type PaperRun = z.infer<typeof paperRunSchema>
 
 /**
  * What a pending tool call will contribute when its result arrives: a research-loop or paper-writing run, a research
- * status snapshot, or a suggestion for an experiments or outline review (`reviewId`).
+ * status snapshot, or a suggestion for or a decision on an experiments or outline review (`reviewId`).
  */
 export const pendingCallSchema = z.object({
-  purpose: z.enum(['loop', 'status', 'paper', 'suggest']),
+  purpose: z.enum(['loop', 'status', 'paper', 'suggest', 'decide']),
   workspace: z.string().optional(),
   saBin: z.string().optional(),
   reviewId: z.string().optional(),
@@ -263,7 +263,7 @@ export const pendingCallSchema = z.object({
 
 /** The persisted fold state. */
 export const researchStateSchema = z.object({
-  v: z.literal(9),
+  v: z.literal(10),
   runs: z.array(runSchema),
   papers: z.array(paperRunSchema),
   campaign: campaignStateSchema,

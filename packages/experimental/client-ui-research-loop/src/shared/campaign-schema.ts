@@ -382,6 +382,7 @@ const callSchema = z.object({
     'verifier',
     'statistician',
     'review-suggest',
+    'review-decide',
     'ignore',
   ])),
   stageName: z.string().optional(),

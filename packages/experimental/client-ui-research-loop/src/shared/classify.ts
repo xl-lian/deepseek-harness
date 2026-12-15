@@ -37,9 +37,12 @@ export interface ToolCallClassification {
   readonly saBin?: string | undefined
   /** Workflow calls: the review a `resume` continues. */
   readonly resumeReviewId?: string | undefined
-  /** `review suggest` calls: the review the suggestion is for. */
+  /** `review suggest` and `review decide` calls: the review the command names. */
   readonly reviewId?: string | undefined
 }
+
+/** Longest workspace or executable path a fold keeps; a longer value is dropped, never clipped into another path. */
+const MAX_PATH_CHARS = 4096
 
 const SA_DIRECT: Readonly<Record<string, { stage: StageId; role: string }>> = {
   sa_scout: { stage: 'scout', role: 'sa-scout' },
@@ -89,6 +92,34 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function stringField(record: Record<string, unknown> | undefined, key: string): string | undefined {
   const value = record?.[key]
   return typeof value === 'string' ? value : undefined
+}
+
+/** A non-empty string field; an empty string names nothing, so a caller's default still applies. */
+function textField(record: Record<string, unknown> | undefined, key: string): string | undefined {
+  const value = stringField(record, key)
+  return value === undefined || value === '' ? undefined : value
+}
+
+/**
+ * A workspace or executable path field of a workflow call's script arguments.
+ * @param record - the script arguments.
+ * @param key - the field name.
+ * @returns the path, or undefined when it is absent, empty, or longer than a fold keeps.
+ */
+export function pathField(record: Record<string, unknown> | undefined, key: string): string | undefined {
+  const value = textField(record, key)
+  return value === undefined || value.length > MAX_PATH_CHARS ? undefined : value
+}
+
+/**
+ * The script arguments of a `workflow` call, which the call carries as an object or as JSON text.
+ * @param args - the parsed tool arguments.
+ * @returns the script arguments, or undefined when the call has none.
+ */
+export function workflowScriptArgs(args: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  const value = args?.['args']
+  if (isRecord(value)) return value
+  return typeof value === 'string' ? parseJsonObject(value) : undefined
 }
 
 /**
@@ -313,11 +344,12 @@ function classifySubcommand(sub: readonly string[]): ToolCallClassification | un
     return undefined
   }
   if (first === 'review') {
-    // Only a suggestion is folded: it updates the open review's card. Other review commands are the workflow's.
-    const reviewId = second === 'suggest' ? literalRoundId(sub[2]) : undefined
-    return reviewId === undefined
-      ? undefined
-      : { purpose: 'review-suggest', role: 'orchestrator', agent: 'sagent', label: 'sagent review suggest', reviewId, anchors: false }
+    // A suggestion updates the open review's card and a decision closes it; other review commands are the workflow's.
+    const reviewId = second === 'suggest' || second === 'decide' ? literalRoundId(sub[2]) : undefined
+    if (reviewId === undefined) return undefined
+    return second === 'suggest'
+      ? { purpose: 'review-suggest', role: 'orchestrator', agent: 'sagent', label: 'sagent review suggest', reviewId, anchors: false }
+      : { purpose: 'review-decide', role: 'orchestrator', agent: 'sagent', label: 'sagent review decide', reviewId, anchors: false }
   }
   if (first === 'decide') {
     return { purpose: 'decide', stage: 'decide', role: 'orchestrator', agent: 'sagent', label: 'sagent decide', anchors: true }
@@ -469,18 +501,18 @@ export function classifyToolCall(name: string, argumentsJson: string): ToolCallC
 
   if (name === 'workflow' || name === 'workflow_run') {
     const args = parseJsonObject(argumentsJson)
-    const scriptArgs = isRecord(args?.['args']) ? args['args'] : undefined
+    const scriptArgs = workflowScriptArgs(args)
     const roundId = literalRoundId(stringField(scriptArgs, 'roundId') ?? stringField(args, 'roundId'))
-    const mode = stringField(scriptArgs, 'mode') ?? stringField(args, 'mode')
+    const mode = textField(scriptArgs, 'mode') ?? textField(args, 'mode')
     const meta = isRecord(args?.['meta']) ? args['meta'] : undefined
     const label = stringField(meta, 'name') ?? stringField(args, 'name') ?? 'kaggle-round'
     if (!SCIENCE_WORKFLOWS.has(label)) return []
     const resume = isRecord(scriptArgs?.['resume']) ? scriptArgs['resume'] : undefined
     return [{
       purpose: 'workflow', roundId, mode, role: 'workflow', agent: 'workflow', label, anchors: false,
-      workspace: stringField(scriptArgs, 'workspace'),
-      saBin: stringField(scriptArgs, 'saBin'),
-      resumeReviewId: stringField(resume, 'reviewId'),
+      workspace: pathField(scriptArgs, 'workspace'),
+      saBin: pathField(scriptArgs, 'saBin'),
+      resumeReviewId: textField(resume, 'reviewId'),
     }]
   }
 

@@ -180,11 +180,12 @@ export type StageDecision = PlanDecision | ResultsDecision | ExperimentsDecision
 export type AnyReviewDecision = ReviewDecision | StageDecision
 
 /**
- * Why a decision was not recorded: the Session is not live here, the review is unknown or no longer open, another
+ * Why a decision was not recorded: the Session is not live here, the review is unknown or no longer open (here or in
+ * the workspace, where another decision came first), its round already ended in the workspace (`expired`), another
  * decision on it is in flight, the action does not fit the gate, sagent rejected the decision (`message` says why),
  * or sagent could not run.
  */
-export type ReviewRefusal = 'not-live-root' | 'unknown-review' | 'not-open' | 'busy' | 'wrong-action' | 'invalid' | 'unavailable'
+export type ReviewRefusal = 'not-live-root' | 'unknown-review' | 'not-open' | 'expired' | 'busy' | 'wrong-action' | 'invalid' | 'unavailable'
 
 /** Result of {@link ReviewDecision} delivery: recorded in the workspace ledger and reported to the model, or refused. */
 export type ReviewDecisionResult =

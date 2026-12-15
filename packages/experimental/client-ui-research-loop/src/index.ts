@@ -69,6 +69,19 @@ function refused(reason: ReviewRefusal, message?: string): ReviewDecisionResult 
 }
 
 /**
+ * The refusal a `STATE_CONFLICT` from `sagent review decide` names through its `details.status`: the review's round
+ * ended in the workspace, or another decision came first.
+ * @param code - the error code sagent reported.
+ * @param details - the error's structured details.
+ * @returns `expired` or `not-open`, or undefined for any other error.
+ */
+function conflictRefusal(code: string, details: unknown): 'expired' | 'not-open' | undefined {
+  if (code !== 'STATE_CONFLICT' || typeof details !== 'object' || details === null || !('status' in details)) return undefined
+  if (details.status === 'expired') return 'expired'
+  return details.status === 'decided' || details.status === 'applied' ? 'not-open' : undefined
+}
+
+/**
  * A new frozen user message. dsh-llm's `createUserMessage` is a runtime export this Client/Host package may import
  * only after a reviewed dependency classification, so the message is built here the same way.
  */
@@ -181,7 +194,9 @@ export default class ResearchLoopService extends TypertRemoteService {
    * @param agent - live root of the Session whose log holds the review.
    * @param reviewId - review id from the review card.
    * @param decision - the user's decision; a plan, results, experiments, or outline decision names the review's gate.
-   * @returns `recorded` once sagent accepted the decision and the follow-up is queued; otherwise why nothing was recorded.
+   * @returns `recorded` once sagent accepted the decision and the follow-up is queued; otherwise why nothing was
+   * recorded, including `expired` when the review's round ended in the workspace and `not-open` when the workspace
+   * already holds a decision on it.
    */
   @Remote
   decideReview(agent: Agent, reviewId: string, decision: AnyReviewDecision): Promise<ReviewDecisionResult> {
@@ -216,7 +231,7 @@ export default class ResearchLoopService extends TypertRemoteService {
       this.ctx.logger.warn('Cannot record review %s: %s', review.reviewId, String(error))
       return refused('unavailable', error instanceof SagentUnavailableError ? error.message : 'sagent could not run')
     }
-    if (!outcome.ok) return refused('invalid', outcome.message)
+    if (!outcome.ok) return refused(conflictRefusal(outcome.code, outcome.details) ?? 'invalid', outcome.message)
     // sagent recorded the decision; a Session that closed meanwhile shows the review open until its model resumes it.
     if (!this.ctx.agents.roots().includes(agent)) return refused('not-live-root', 'the decision is recorded; the Session closed before the model was told')
     const { text, summary } = describeDecision(review, found.roundId, decision)
