@@ -1,12 +1,13 @@
 /**
- * Lab-notebook skin for the research profile, in two theme layers. The base
- * layer sets neutral surfaces and ink labels, the four scenario hues, fixed
- * success, warning, and failure colors, and serif markdown headings. The
- * scenario layer sets the accent (brand, links, focus, primary actions, running
- * state) to the hue of the main Session's scenario: research sage, campaign
- * mist, paper coral, and general lilac. Light and dark modes follow the stored
- * theme preference; both layers are theme overrides, so the preference and
- * every other profile stay untouched.
+ * Frosted-glass lab-notebook skin for the research profile, in two theme layers.
+ * The base layer sets translucent neutral surfaces and hairline rules over
+ * macOS window vibrancy (or the Web ambient backdrop), crisp ink labels, the
+ * four scenario hues, fixed success, warning, and failure colors, and serif
+ * markdown headings. The scenario layer sets the accent (brand, links, focus,
+ * primary actions, running state) to the hue of the main Session's scenario:
+ * research sage, campaign mist, paper coral, and general lilac. Light and dark
+ * modes follow the stored theme preference; both layers are theme overrides, so
+ * the preference and every other profile stay untouched.
  */
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
@@ -28,14 +29,18 @@ export const NOTEBOOK_SCENARIO_SOURCE = 'science-research-scenario'
 
 /** Palette roles; each tuple is `[light, dark]`. */
 const PALETTE = {
-  paper: ['#fafaf9', '#161616'],
-  surface: ['#ffffff', '#1d1d1d'],
-  sunken: ['#f4f4f3', '#191919'],
-  raised: ['#ececea', '#272727'],
-  rule1: ['#e8e8e6', '#262626'],
-  rule2: ['#e0e0dd', '#303030'],
-  rule3: ['#d0d0cc', '#3c3c3c'],
-  rule4: ['#b9b9b4', '#4c4c4c'],
+  // Translucent glass surfaces: restrained opacity on the main ground keeps prose readable; cards and sidebar sit more translucent.
+  paper: ['rgba(250, 250, 249, 0.78)', 'rgba(22, 22, 24, 0.78)'],
+  surface: ['rgba(255, 255, 255, 0.78)', 'rgba(34, 34, 38, 0.78)'],
+  menu: ['rgba(250, 250, 248, 0.92)', 'rgba(34, 35, 39, 0.92)'],
+  overlay: ['rgba(252, 252, 251, 0.94)', 'rgba(30, 31, 35, 0.94)'],
+  sidebar: ['rgba(244, 244, 242, 0.56)', 'rgba(24, 24, 27, 0.54)'],
+  sunken: ['rgba(246, 246, 244, 0.92)', 'rgba(26, 27, 31, 0.92)'],
+  raised: ['rgba(236, 236, 233, 0.68)', 'rgba(44, 44, 48, 0.66)'],
+  rule1: ['rgba(34, 34, 34, 0.07)', 'rgba(255, 255, 255, 0.07)'],
+  rule2: ['rgba(34, 34, 34, 0.11)', 'rgba(255, 255, 255, 0.12)'],
+  rule3: ['rgba(34, 34, 34, 0.15)', 'rgba(255, 255, 255, 0.17)'],
+  rule4: ['rgba(34, 34, 34, 0.22)', 'rgba(255, 255, 255, 0.24)'],
   ink: ['#222222', '#ececec'],
   ink2: ['#4b4b49', '#cacaca'],
   ink3: ['#666664', '#a6a6a6'],
@@ -50,20 +55,20 @@ const PALETTE = {
   sageHover: ['#4f6147', '#9aae91'],
   mistHover: ['#4a5f6a', '#bccbd3'],
   lilacHover: ['#655477', '#c9bdd7'],
-  // Washes sit under hue text, so each keeps that text at 4.5:1.
-  coralWash: ['#fcf0ea', '#3b2218'],
-  sageWash: ['#edf3ea', '#232b21'],
-  mistWash: ['#ecf3f6', '#252d30'],
-  lilacWash: ['#f5f1f8', '#2e2934'],
+  // Translucent washes blend over the glass ground while keeping hue text at 4.5:1.
+  coralWash: ['rgba(174, 82, 51, 0.11)', 'rgba(215, 118, 87, 0.17)'],
+  sageWash: ['rgba(94, 115, 85, 0.11)', 'rgba(129, 151, 120, 0.17)'],
+  mistWash: ['rgba(88, 112, 125, 0.11)', 'rgba(166, 186, 197, 0.16)'],
+  lilacWash: ['rgba(120, 101, 141, 0.11)', 'rgba(182, 167, 200, 0.16)'],
   onAccent: ['#ffffff', '#161616'],
   // Success, warning, and failure stay apart from the four hues, so a state never reads as a scenario.
   green: ['#237a3b', '#74d08f'],
-  greenWash: ['#e6f3ea', '#1d2b21'],
+  greenWash: ['rgba(35, 122, 59, 0.11)', 'rgba(116, 208, 143, 0.16)'],
   amber: ['#9a6408', '#e8b04a'],
   red: ['#b91c1c', '#fca5a5'],
-  code: ['#f2f2f0', '#222222'],
-  hover: ['#f0f0ee', '#222222'],
-  active: ['#e6e6e3', '#2b2b2b'],
+  code: ['rgba(240, 240, 237, 0.72)', 'rgba(32, 32, 36, 0.72)'],
+  hover: ['rgba(34, 34, 34, 0.055)', 'rgba(255, 255, 255, 0.065)'],
+  active: ['rgba(34, 34, 34, 0.095)', 'rgba(255, 255, 255, 0.115)'],
 } as const satisfies Record<string, readonly [string, string]>
 
 type Role = keyof typeof PALETTE
@@ -106,7 +111,7 @@ const BASE_ROLES: Readonly<Record<string, Role>> = {
   '--dsw-alias-bg-layer-1': 'surface',
   '--dsw-alias-bg-layer-2': 'sunken',
   '--dsw-alias-bg-layer-3': 'raised',
-  '--dsw-alias-bg-overlay': 'surface',
+  '--dsw-alias-bg-overlay': 'overlay',
   '--dsw-alias-bg-module-platform': 'sunken',
   '--dsw-alias-bg-skeleton': 'raised',
   '--dsw-alias-interactive-bg-hover': 'hover',
@@ -133,8 +138,9 @@ const BASE_ROLES: Readonly<Record<string, Role>> = {
   '--dsw-alias-markdown-code-block-banner': 'raised',
   '--dsw-alias-markdown-inline-code': 'code',
   '--dsw-alias-markdown-tag': 'raised',
-  '--dsw-specific-sidebar-fill': 'sunken',
+  '--dsw-specific-sidebar-fill': 'sidebar',
   '--dsw-specific-input-major': 'surface',
+  '--dsw-specific-menu': 'menu',
   '--dsw-specific-bubble': 'raised',
   '--dsw-alias-settings-card-fill': 'surface',
   '--dsw-alias-settings-card-stroke': 'rule2',

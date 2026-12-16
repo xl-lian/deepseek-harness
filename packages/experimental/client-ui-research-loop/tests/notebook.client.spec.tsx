@@ -9,6 +9,14 @@ import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { installDocumentBrand, NotebookGuideIcon } from '../src/client/brand.tsx'
+import {
+  detectHoliday,
+  FirecrackerIcon,
+  nextHolidayMode,
+  ReindeerIcon,
+  resolveHoliday,
+  SantaHatIcon,
+} from '../src/client/holiday.tsx'
 import { en, zh } from '../src/client/locales.ts'
 import { activeStage, experimentRows, formatDuration, paperStageStatus, stageStatus, stopText, pausedOnReview } from '../src/client/model.ts'
 import { CardBody } from '../src/client/ResearchLoopCard.tsx'
@@ -17,6 +25,7 @@ import { NotebookContent } from '../src/client/ResearchLoopView.tsx'
 import { PaperCardBody, PaperDockStrip, PaperRunSection } from '../src/client/PaperSection.tsx'
 import { injectStyles } from '../src/client/styles.ts'
 import { NOTEBOOK_THEME_TOKENS } from '../src/client/theme.ts'
+import { deriveTopbarStatus } from '../src/client/Topbar.tsx'
 import type { PaperRun, ResearchRound, ResearchRun, ResearchView } from '../src/shared/schema.ts'
 
 const t = ((key: keyof typeof en, params?: Record<string, string | number>) =>
@@ -213,6 +222,8 @@ describe('research notebook', () => {
     expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort())
     const base = NOTEBOOK_THEME_TOKENS['--dsw-alias-bg-base']
     expect(base?.light).not.toBe(base?.dark)
+    expect(base?.light).toMatch(/^rgba\(/)
+    expect(base?.dark).toMatch(/^rgba\(/)
   })
 
   it('weaves one sage and one coral strand into the mark', () => {
@@ -242,11 +253,53 @@ describe('research notebook', () => {
     const disposeStyles = injectStyles()
     const disposeBrand = installDocumentBrand('Foliome')
     expect(document.title).toBe('Foliome')
+    expect(document.documentElement.dataset.foliomeGlass).toBe('true')
     expect(document.querySelectorAll('style[data-research-loop-styles]')).toHaveLength(1)
     disposeStyles()
     disposeBrand()
+    expect(document.documentElement.dataset.foliomeGlass).toBeUndefined()
     expect(document.querySelectorAll('style[data-research-loop-styles]')).toHaveLength(0)
     expect(document.title).toBe('App')
     expect(icon.getAttribute('href')).toBe('https://example.test/a.png')
+  })
+
+  it('detects Christmas and Spring Festival windows and cycles holiday modes cleanly', () => {
+    expect(detectHoliday(new Date(2026, 11, 16))).toBe('christmas')
+    expect(detectHoliday(new Date(2026, 11, 25))).toBe('christmas')
+    expect(detectHoliday(new Date(2026, 1, 16))).toBe('spring-festival')
+    expect(detectHoliday(new Date(2026, 1, 17))).toBe('spring-festival')
+    expect(detectHoliday(new Date(2026, 2, 3))).toBe('spring-festival')
+    expect(detectHoliday(new Date(2026, 6, 10))).toBe('none')
+
+    expect(resolveHoliday('off', new Date(2026, 11, 25))).toBe('none')
+    expect(resolveHoliday('spring-festival', new Date(2026, 11, 16))).toBe('spring-festival')
+    expect(resolveHoliday('auto', new Date(2026, 11, 16))).toBe('christmas')
+
+    expect(nextHolidayMode('auto', 'christmas')).toBe('spring-festival')
+    expect(nextHolidayMode('spring-festival', 'christmas')).toBe('off')
+    expect(nextHolidayMode('off', 'christmas')).toBe('auto')
+    expect(nextHolidayMode('auto', 'none')).toBe('christmas')
+
+    expect(renderToStaticMarkup(<ReindeerIcon />)).toContain('aria-hidden="true"')
+    expect(renderToStaticMarkup(<SantaHatIcon />)).toContain('aria-hidden="true"')
+    expect(renderToStaticMarkup(<FirecrackerIcon />)).toContain('aria-hidden="true"')
+  })
+
+  it('prioritizes waiting reviews, live runs, and idle titles for the floating topbar status', () => {
+    const waiting = [{ sessionId: 's-1' as SessionId, title: 'Study A', reviewId: 'rv-1', gate: 'hypotheses' as const }]
+    expect(deriveTopbarStatus(waiting, view([settledRun]), 'Study A')).toEqual({
+      kind: 'review', count: 1, sessionId: 's-1', gate: 'hypotheses', title: 'Study A',
+    })
+    const liveRun: ResearchRun = { runId: 'wf-live', status: 'running', startedAt: 2_000, rounds: [runningRound], notes: [] }
+    expect(deriveTopbarStatus([], view([liveRun]), 'Study A')).toEqual({
+      kind: 'research', roundNumber: 2, stage: 'retrieve', startedAt: 2_000,
+    })
+    const livePaper: PaperRun = { ...paperRun, status: 'running', phase: 'Draft', compile: undefined }
+    expect(deriveTopbarStatus([], { ...view([]), papers: [livePaper] }, 'Study A')).toEqual({
+      kind: 'paper', stage: 'draft', startedAt: 1_000,
+    })
+    expect(deriveTopbarStatus([], view([settledRun]), 'Study A')).toEqual({
+      kind: 'idle', title: 'Study A',
+    })
   })
 })

@@ -25,6 +25,7 @@ import { CampaignCard, type CampaignCardInjected } from './CampaignCard.tsx'
 import type { SessionGuidanceActions } from './GuidanceSection.tsx'
 import { researchCampaignDefinition, researchLoopDefinition, researchPaperDefinition } from './definition.ts'
 import { en, NS, zh } from './locales.ts'
+import { FoliomeTopbar, type TopbarSessionSource } from './Topbar.tsx'
 import { PaperCard, type PaperCardInjected } from './PaperSection.tsx'
 import { ResearchLoopCard, type ResearchLoopCardInjected } from './ResearchLoopCard.tsx'
 import { ResearchLoopDock, type ResearchLoopDockSlotInjected } from './ResearchLoopDock.tsx'
@@ -113,6 +114,25 @@ function registerUi(ctx: ClientContext): void {
   ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.register({ name: 'sidebar.brand.mark', priority: -1 }, brand.SidebarMark))
   ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({ name: 'sidebar.brand.name', priority: -1 }, brand.SidebarName))
   ctx.slots.inject('conversation.hero.brand.mark', () => ctx.slots.register({ name: 'conversation.hero.brand.mark', priority: -1 }, brand.HeroMark))
+  const current = ctx.uiSession.adapter.current
+  const topbarSource: TopbarSessionSource = {
+    currentSessionId: {
+      getSnapshot: () => current.getSnapshot().key as SessionId | undefined,
+      subscribe: listener => current.subscribe(listener),
+    },
+    currentView: (id) => {
+      const rootId = ctx.sessions.subagentAddress(id)?.parentSessionId ?? id
+      return ctx.sessions.binding(rootId)?.session.projections.faceOf('scienceResearchLoop')
+    },
+    openNotebook: () => { ctx.sidebarRight.openTab(TAB_KIND) },
+    openSession: (sessionId) => { ctx.uiWorkspace.openSession(sessionId) },
+  }
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay',
+    id: 'research-loop-holiday',
+    locale: NS,
+    inject: (): TopbarSessionSource => topbarSource,
+  }, FoliomeTopbar))
 
   // Workflow children may be one-shot or continuable; use the client's known address, else `unknown` skips the mode check.
   const childAddress = (parentSessionId: SessionId, childId: string): SessionTarget => {

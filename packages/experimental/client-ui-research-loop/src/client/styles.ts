@@ -1,12 +1,14 @@
 /**
- * Scoped styles for the research loop surfaces in the lab-notebook style:
- * graph-paper ground, serif section heads, ruled tables, tabular numerals, and
- * monospace ids. Colors come from the web client's alias tokens and the
- * notebook hue tokens, which the notebook theme layers set for light and dark
- * modes; the accent follows the main Session's scenario. Each kind of Notebook
- * section carries its scenario's hue on its left edge: research runs sage,
- * campaign rounds mist, paper drafts coral, and activity outside loops lilac.
- * Verdicts always pair a color with a text label.
+ * Scoped styles for the research loop surfaces and the frosted-glass Foliome
+ * main window: macOS desktop vibrancy with a Web ambient-backdrop fallback,
+ * translucent floating cards and composer, graph-paper ground behind the
+ * Notebook, serif section heads, ruled tables, tabular numerals, and monospace
+ * ids. Colors come from the web client's alias tokens and the notebook hue
+ * tokens, which the notebook theme layers set for light and dark modes; the
+ * accent follows the main Session's scenario. Each kind of Notebook section
+ * carries its scenario's hue on its left edge: research runs sage, campaign
+ * rounds mist, paper drafts coral, and activity outside loops lilac. Verdicts
+ * always pair a color with a text label.
  */
 
 import { NOTEBOOK_HUE_TOKENS } from './theme.ts'
@@ -455,16 +457,277 @@ button.rl-chip:hover{border-color:${ACCENT}}
 .rlc-child-steps details > pre,.rlc-child-steps details > p{margin:2px 0 6px 18px}
 @media (max-width:640px){.rlc-stages{flex-direction:column;align-items:stretch;gap:4px}.rlc-connector{width:1px;height:8px;margin-left:12px}.rlc-stage{flex:0 0 auto;flex-direction:column;align-items:stretch}}
 @media (hover:hover){.rlc-stage-button:hover{background:${SUNKEN}}.rlc-member-actions button:hover{background:${SUNKEN}}.rlc-member-toggle:hover .rlc-member-label{text-decoration:underline;text-underline-offset:2px}.rlc-expand:hover{background:${SUNKEN}}.rlc-dock:hover{background:${SUNKEN}}.rlc-ring-node:hover{background:${SUNKEN}}.rlc-file:hover{background:${SUNKEN}}}
+/* Frosted-glass main window, scoped to html[data-foliome-glass="true"] so non-research profiles stay untouched. */
+html[data-foliome-glass="true"]:not([data-platform="darwin"]):not([data-foliome-vibrancy="true"]) body{
+  background-color:#f3f2ee;
+  background-image:
+    radial-gradient(62% 58% at 14% 12%,rgba(129,151,120,.22) 0%,transparent 70%),
+    radial-gradient(56% 52% at 86% 16%,rgba(166,186,197,.26) 0%,transparent 72%),
+    radial-gradient(52% 56% at 78% 88%,rgba(215,118,87,.16) 0%,transparent 70%),
+    radial-gradient(58% 54% at 18% 86%,rgba(182,167,200,.22) 0%,transparent 72%);
+  background-attachment:fixed;
+}
+html[data-foliome-glass="true"]:not([data-platform="darwin"]):not([data-foliome-vibrancy="true"]) body[data-ds-dark-theme]{
+  background-color:#101114;
+  background-image:
+    radial-gradient(62% 58% at 14% 12%,rgba(129,151,120,.18) 0%,transparent 70%),
+    radial-gradient(56% 52% at 86% 16%,rgba(166,186,197,.18) 0%,transparent 72%),
+    radial-gradient(52% 56% at 78% 88%,rgba(215,118,87,.14) 0%,transparent 70%),
+    radial-gradient(58% 54% at 18% 86%,rgba(182,167,200,.17) 0%,transparent 72%);
+  background-attachment:fixed;
+}
+html[data-foliome-glass="true"]:not([data-platform="darwin"]):not([data-foliome-vibrancy="true"]) [data-slot="root"] > div{background:transparent}
+html[data-foliome-glass="true"]:not([data-platform="darwin"]):not([data-foliome-vibrancy="true"]) [data-slot="root"] > div > :has(> [data-slot="sidebar"]){
+  background:var(--dsw-specific-sidebar-fill);
+  backdrop-filter:blur(28px) saturate(165%);
+  -webkit-backdrop-filter:blur(28px) saturate(165%);
+  box-shadow:inset -0.5px 0 0 rgba(255,255,255,.45);
+}
+html[data-foliome-glass="true"]:not([data-platform="darwin"]):not([data-foliome-vibrancy="true"]) body[data-ds-dark-theme] [data-slot="root"] > div > :has(> [data-slot="sidebar"]){
+  box-shadow:inset -0.5px 0 0 rgba(255,255,255,.06);
+}
+html[data-foliome-glass="true"]:not([data-platform="darwin"]):not([data-foliome-vibrancy="true"]) [data-slot="root"] > div > :has(> [data-slot="main"]),
+html[data-foliome-glass="true"]:not([data-platform="darwin"]):not([data-foliome-vibrancy="true"]) [data-slot="root"] > div > [data-rightbar-col]{
+  background:var(--dsw-alias-bg-base);
+  backdrop-filter:blur(24px) saturate(140%);
+  -webkit-backdrop-filter:blur(24px) saturate(140%);
+}
+/* Native vibrancy hosts (macOS desktop app and Foliome.app wrapper): transparent root + Foliome glass wash over OS vibrancy. */
+html[data-foliome-glass="true"][data-foliome-vibrancy="true"],
+html[data-foliome-glass="true"][data-foliome-vibrancy="true"] body,
+html[data-foliome-glass="true"][data-foliome-vibrancy="true"] [data-slot="root"] > div{
+  background:transparent;
+}
+html[data-foliome-glass="true"]:is([data-platform="darwin"],[data-foliome-vibrancy="true"]) [data-slot="root"] > div > :has(> [data-slot="sidebar"]){
+  background:
+    linear-gradient(to bottom,rgba(129,151,120,.08),rgba(129,151,120,0) 36%,rgba(182,167,200,0) 68%,rgba(182,167,200,.08)),
+    color-mix(in srgb,var(--dsw-specific-sidebar-fill) 62%,transparent);
+}
+html[data-foliome-glass="true"]:is([data-platform="darwin"],[data-foliome-vibrancy="true"]) body[data-ds-dark-theme] [data-slot="root"] > div > :has(> [data-slot="sidebar"]){
+  background:
+    linear-gradient(to bottom,rgba(129,151,120,.07),rgba(129,151,120,0) 36%,rgba(182,167,200,0) 68%,rgba(182,167,200,.07)),
+    color-mix(in srgb,var(--dsw-specific-sidebar-fill) 66%,transparent);
+}
+html[data-foliome-glass="true"]:is([data-platform="darwin"],[data-foliome-vibrancy="true"]) [data-slot="root"] > div > :has(> [data-slot="main"]),
+html[data-foliome-glass="true"]:is([data-platform="darwin"],[data-foliome-vibrancy="true"]) [data-slot="root"] > div > [data-rightbar-col]{
+  background:var(--dsw-alias-bg-base);
+}
+html[data-foliome-glass="true"]:is([data-platform="darwin"],[data-foliome-vibrancy="true"]) [data-slot="root"] > div > :has(> [data-slot="main"]){
+  box-shadow:inset 0.5px 0 0 rgba(255,255,255,.55);
+}
+html[data-foliome-glass="true"]:is([data-platform="darwin"],[data-foliome-vibrancy="true"]) body[data-ds-dark-theme] [data-slot="root"] > div > :has(> [data-slot="main"]){
+  box-shadow:inset 0.5px 0 0 rgba(255,255,255,.08);
+}
+/* Prevent double-alpha stacking inside the main and rightbar columns so the frosted ground paints once. */
+html[data-foliome-glass="true"] [data-slot="main.conversation"] > [data-phase],
+html[data-foliome-glass="true"] [data-dockkit-host="dock"] > div{
+  background:transparent;
+}
+/* Hide the sidebar bottom gradient overlay on translucent glass so it does not stack a dark band above More. */
+html[data-foliome-glass="true"] [data-slot="sidebar"] span[class*="fade"]:empty{display:none}
+/* Floating glass elevation for the composer card and Foliome surfaces.
+   Drop backdrop-filter on the composer card while a trigger menu is open inside it so Chromium does not clip nested menu blur. */
+html[data-foliome-glass="true"] [data-composer-card]:not(:has([data-trigger-menu])){
+  backdrop-filter:blur(24px) saturate(165%);
+  -webkit-backdrop-filter:blur(24px) saturate(165%);
+}
+html[data-foliome-glass="true"] [data-composer-card]{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.8),var(--dsw-elevation-soft);
+}
+html[data-foliome-glass="true"] body[data-ds-dark-theme] [data-composer-card]{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.09),var(--dsw-elevation-soft);
+}
+html[data-foliome-glass="true"] [data-trigger-menu]{
+  backdrop-filter:blur(28px) saturate(160%);
+  -webkit-backdrop-filter:blur(28px) saturate(160%);
+}
+html[data-foliome-glass="true"] body{
+  --dsw-mask-blur:blur(8px);
+}
+html[data-foliome-glass="true"] [role="dialog"],
+html[data-foliome-glass="true"] [role="alertdialog"]{
+  backdrop-filter:blur(28px) saturate(160%);
+  -webkit-backdrop-filter:blur(28px) saturate(160%);
+}
+html[data-foliome-glass="true"] .rl-notebook,
+html[data-foliome-glass="true"] .rl-run,
+html[data-foliome-glass="true"] .rl-card,
+html[data-foliome-glass="true"] .rlc-card,
+html[data-foliome-glass="true"] .rl-dock,
+html[data-foliome-glass="true"] .rl-inbox{
+  backdrop-filter:blur(18px) saturate(150%);
+  -webkit-backdrop-filter:blur(18px) saturate(150%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.65),0 2px 10px rgba(15,17,21,.04);
+}
+html[data-foliome-glass="true"] body[data-ds-dark-theme] .rl-notebook,
+html[data-foliome-glass="true"] body[data-ds-dark-theme] .rl-run,
+html[data-foliome-glass="true"] body[data-ds-dark-theme] .rl-card,
+html[data-foliome-glass="true"] body[data-ds-dark-theme] .rlc-card,
+html[data-foliome-glass="true"] body[data-ds-dark-theme] .rl-dock,
+html[data-foliome-glass="true"] body[data-ds-dark-theme] .rl-inbox{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 2px 12px rgba(0,0,0,.22);
+}
+/* Reduce Transparency: drop blur and restore opaque grounds so neither light nor dark washes out. */
+@media (prefers-reduced-transparency:reduce){
+  html[data-foliome-glass="true"]:not([data-platform="darwin"]) body{background-image:none;background-color:#fafaf9}
+  html[data-foliome-glass="true"]:not([data-platform="darwin"]) body[data-ds-dark-theme]{background-image:none;background-color:#161616}
+  html[data-foliome-glass="true"] body{--dsw-mask-blur:none}
+  html[data-foliome-glass="true"] [role="dialog"],
+  html[data-foliome-glass="true"] [role="alertdialog"],
+  html[data-foliome-glass="true"] [data-trigger-menu],
+  html[data-foliome-glass="true"] [data-slot="root"] > div > :has(> [data-slot="sidebar"]),
+  html[data-foliome-glass="true"] [data-slot="root"] > div > :has(> [data-slot="main"]),
+  html[data-foliome-glass="true"] [data-slot="root"] > div > [data-rightbar-col],
+  html[data-foliome-glass="true"] [data-composer-card],
+  html[data-foliome-glass="true"] .rl-notebook,
+  html[data-foliome-glass="true"] .rl-run,
+  html[data-foliome-glass="true"] .rl-card,
+  html[data-foliome-glass="true"] .rlc-card,
+  html[data-foliome-glass="true"] .rl-dock,
+  html[data-foliome-glass="true"] .rl-inbox{
+    backdrop-filter:none;
+    -webkit-backdrop-filter:none;
+  }
+  html[data-foliome-glass="true"] [data-slot="root"] > div > :has(> [data-slot="sidebar"]){background:#f4f4f3}
+  html[data-foliome-glass="true"] body[data-ds-dark-theme] [data-slot="root"] > div > :has(> [data-slot="sidebar"]){background:#191919}
+  html[data-foliome-glass="true"] [data-slot="root"] > div > :has(> [data-slot="main"]),
+  html[data-foliome-glass="true"] [data-slot="root"] > div > [data-rightbar-col]{background:#fafaf9}
+  html[data-foliome-glass="true"] body[data-ds-dark-theme] [data-slot="root"] > div > :has(> [data-slot="main"]),
+  html[data-foliome-glass="true"] body[data-ds-dark-theme] [data-slot="root"] > div > [data-rightbar-col]{background:#161616}
+  html[data-foliome-glass="true"] [data-composer-card],
+  html[data-foliome-glass="true"] .rl-notebook,
+  html[data-foliome-glass="true"] .rl-run,
+  html[data-foliome-glass="true"] .rl-card,
+  html[data-foliome-glass="true"] .rlc-card,
+  html[data-foliome-glass="true"] .rl-dock{background:#ffffff}
+  html[data-foliome-glass="true"] body[data-ds-dark-theme] [data-composer-card],
+  html[data-foliome-glass="true"] body[data-ds-dark-theme] .rl-notebook,
+  html[data-foliome-glass="true"] body[data-ds-dark-theme] .rl-run,
+  html[data-foliome-glass="true"] body[data-ds-dark-theme] .rl-card,
+  html[data-foliome-glass="true"] body[data-ds-dark-theme] .rlc-card,
+  html[data-foliome-glass="true"] body[data-ds-dark-theme] .rl-dock{background:#1d1d1d}
+}
+/* Floating Liquid-Glass top bar: reserves 44px above the three-column frame on Web and Foliome.app. */
+html[data-foliome-glass="true"]:not([data-platform="darwin"]) [data-slot="root"] > div{
+  box-sizing:border-box;
+  padding-top:44px;
+}
+html[data-foliome-glass="true"][data-platform="darwin"] .rl-topbar{display:none}
+.rl-topbar{
+  position:fixed;
+  inset:0 0 auto 0;
+  z-index:24;
+  height:44px;
+  box-sizing:border-box;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  align-items:center;
+  gap:10px;
+  padding:0 14px;
+  pointer-events:auto;
+  -webkit-app-region:drag;
+  user-select:none;
+}
+html[data-foliome-vibrancy="true"]:not([data-foliome-fullscreen="true"]) .rl-topbar{
+  padding-left:82px;
+}
+.rl-tb-left{display:flex;align-items:center;justify-content:flex-start;min-width:0}
+.rl-tb-center{display:flex;align-items:center;justify-content:center;min-width:0;max-width:46vw}
+.rl-tb-right{display:flex;align-items:center;justify-content:flex-end;min-width:0}
+.rl-tb-pill{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  height:28px;
+  box-sizing:border-box;
+  padding:0 10px;
+  border-radius:999px;
+  border:0;
+  -webkit-app-region:no-drag;
+  background:rgba(255,255,255,.54);
+  backdrop-filter:blur(22px) saturate(180%);
+  -webkit-backdrop-filter:blur(22px) saturate(180%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.88),inset 0 -0.5px 0 rgba(34,34,34,.06),0 0 0 0.5px rgba(34,34,34,.1),0 4px 14px rgba(15,17,21,.06);
+  color:${INK2};
+  font-size:12px;
+  line-height:1;
+  white-space:nowrap;
+  transition:background-color .16s ease,box-shadow .16s ease,transform .16s ease;
+}
+body[data-ds-dark-theme] .rl-tb-pill{
+  background:rgba(36,36,40,.54);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.15),0 0 0 0.5px rgba(255,255,255,.12),0 6px 18px rgba(0,0,0,.34);
+}
+.rl-tb-brand{padding:0 10px 0 6px}
+.rl-tb-brand svg{width:16px;height:16px;flex:none;border-radius:4px}
+.rl-tb-name{font-family:${SERIF};font-size:13px;font-weight:500;color:${INK};letter-spacing:.01em}
+.rl-tb-sep{width:1px;height:12px;background:${RULE};flex:none}
+.rl-tb-scenario{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:500;color:${INK2}}
+.rl-tb-scenario-dot{width:6px;height:6px;border-radius:50%;flex:none;background:${LILAC}}
+.rl-tb-scenario[data-scenario="research"] .rl-tb-scenario-dot{background:${SAGE}}
+.rl-tb-scenario[data-scenario="campaign"] .rl-tb-scenario-dot{background:${MIST}}
+.rl-tb-scenario[data-scenario="paper"] .rl-tb-scenario-dot{background:${CORAL}}
+.rl-tb-status{max-width:100%;padding:0 12px;font:inherit;font-size:12px;font-weight:500;color:${INK}}
+.rl-tb-status[data-kind="idle"]{color:${INK3};font-weight:400}
+.rl-tb-status-action{cursor:pointer}
+.rl-tb-status-action[data-kind="review"]{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.85),0 0 0 0.5px color-mix(in srgb,${CORAL} 55%,transparent),0 4px 16px color-mix(in srgb,${CORAL} 18%,transparent);
+}
+body[data-ds-dark-theme] .rl-tb-status-action[data-kind="review"]{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 0 0.5px color-mix(in srgb,${CORAL} 62%,transparent),0 6px 20px color-mix(in srgb,${CORAL} 22%,transparent);
+}
+@media (hover:hover){
+  .rl-tb-status-action:hover{
+    background:rgba(255,255,255,.72);
+    transform:translateY(-0.5px);
+  }
+  body[data-ds-dark-theme] .rl-tb-status-action:hover{
+    background:rgba(48,48,54,.72);
+  }
+}
+.rl-tb-status-action:focus-visible{outline:2px solid ${ACCENT};outline-offset:2px}
+.rl-tb-status-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rl-tb-time{font-variant-numeric:tabular-nums;font-size:11px;color:${INK3};padding-left:2px}
+.rl-tb-idle-dot{width:5px;height:5px;border-radius:50%;flex:none;background:${ACCENT};opacity:.55}
+.rl-tb-pulse{width:7px;height:7px;border-radius:50%;flex:none;background:${ACCENT};box-shadow:0 0 0 3px ${WASH};animation:rl-pulse 1.5s ease-in-out infinite}
+.rl-tb-pulse[data-kind="review"]{background:${CORAL};box-shadow:0 0 0 3px color-mix(in srgb,${CORAL} 22%,transparent)}
+.rl-tb-actions{padding:0 4px;gap:2px}
+@media (max-width:720px){.rl-tb-scenario,.rl-tb-brand .rl-tb-sep{display:none}}
+@media (prefers-reduced-transparency:reduce){
+  .rl-tb-pill{backdrop-filter:none;-webkit-backdrop-filter:none;background:#ffffff}
+  body[data-ds-dark-theme] .rl-tb-pill{background:#1d1d1d}
+}
+@media (prefers-reduced-motion:reduce){.rl-tb-pulse{animation:none}.rl-tb-pill{transition:none}}
+/* Seasonal holiday overlay: non-interactive full-viewport canvas + swaying firecrackers. */
+.rl-holiday-layer{position:fixed;inset:0;z-index:22;pointer-events:none;overflow:hidden}
+.rl-holiday-canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+.rl-holiday-firecrackers{position:fixed;top:50px;right:18px;pointer-events:none;transform-origin:50% 0;animation:rl-holiday-sway 3.6s ease-in-out infinite;filter:drop-shadow(0 4px 10px rgba(185,28,28,.22))}
+.rl-holiday-spark{transform-origin:27px 132px;animation:rl-holiday-crackle .85s ease-in-out infinite}
+@keyframes rl-holiday-sway{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+@keyframes rl-holiday-crackle{0%,100%{opacity:.95;transform:scale(1)}50%{opacity:.5;transform:scale(.76)}}
+.rl-holiday-pill{position:fixed;right:14px;bottom:14px;display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:999px;pointer-events:auto;background:${SURFACE};border:1px solid ${RULE};backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);box-shadow:inset 0 1px 0 rgba(255,255,255,.65),0 2px 10px rgba(15,17,21,.08);color:${INK2};font-size:12px;line-height:1}
+body[data-ds-dark-theme] .rl-holiday-pill{box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 2px 12px rgba(0,0,0,.32)}
+.rl-holiday-btn,.rl-holiday-burst{display:inline-flex;align-items:center;gap:5px;border:0;border-radius:999px;background:transparent;color:inherit;font:inherit;font-size:12px;font-weight:500;cursor:pointer;padding:4px 8px}
+.rl-holiday-burst{padding:4px 6px}
+.rl-holiday-icon{display:inline-flex;align-items:center;justify-content:center}
+.rl-holiday-dot{width:5px;height:5px;border-radius:50%;background:${ACCENT};opacity:.75}
+@media (hover:hover){.rl-holiday-btn:hover,.rl-holiday-burst:hover{background:var(--dsw-alias-interactive-bg-hover)}}
+.rl-holiday-btn:focus-visible,.rl-holiday-burst:focus-visible{outline:2px solid ${ACCENT};outline-offset:1px}
+@media (prefers-reduced-motion:reduce){.rl-holiday-firecrackers,.rl-holiday-spark{animation:none}}
 `
 
 /**
- * Mount the styles until the returned disposer runs.
- * @returns disposer that removes the style element.
+ * Mount the styles and the root frosted-glass marker until the returned disposer runs.
+ * @returns disposer that removes the style element and the root marker.
  */
 export function injectStyles(): () => void {
   const element = document.createElement('style')
   element.dataset.researchLoopStyles = 'true'
   element.textContent = STYLES
+  document.documentElement.dataset.foliomeGlass = 'true'
   document.head.append(element)
-  return () => { element.remove() }
+  return () => {
+    delete document.documentElement.dataset.foliomeGlass
+    element.remove()
+  }
 }
