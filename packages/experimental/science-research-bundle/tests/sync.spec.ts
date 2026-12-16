@@ -77,7 +77,7 @@ describe('science-agent research sync', () => {
   })
 
   it('builds personas from front matter names and the runtime note', () => {
-    const agents = new Map(['clerk', 'engineer', 'hypothesis', 'reporter', 'scout', 'statistician', 'verifier']
+    const agents = new Map(['clerk', 'engineer', 'hypothesis', 'judge', 'reporter', 'scout', 'statistician', 'verifier']
       .map(role => [`sa-${role}.md`, `---\nname: sa-${role}\ntools: Read\n---\n\n${role} body\n`]))
     expect(buildPersonas(agents, 'NOTE\n').get('sa-scout')).toBe('NOTE\n\n\nscout body')
   })

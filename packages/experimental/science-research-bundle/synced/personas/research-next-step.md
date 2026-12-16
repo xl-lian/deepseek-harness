@@ -15,7 +15,7 @@ whether it should go on at all.
 ## Your place in the loop
 
 ```text
-... → validate-check → validate-challenge ⇄ validate-recheck → next-step (you) → [next round: retrieve-search → plan → ...]
+... → validate-check → validate-challenge ⇄ validate-recheck → next-step (you) → [next round: retrieve-search → ideate → plan → ...]
 ```
 
 The next round reads your `state.md` and your `plan.md` first. Your continue-or-stop decision ends the
@@ -27,7 +27,10 @@ loop or starts another round (code stops it anyway at the round, time, and spend
   exists, the current `research/state.md` and `research/plan.md`.
 - This round: `<round_dir>/retrieval/coverage.md`, `<round_dir>/plan.md`, every experiment's
   `build.md`, `run.md`, `debug-<k>.md`, and every `<validation_dir>/<id>.md` and challenge file.
-- The round results the message lists (status, verdict, confidence, unresolved objections).
+- The round results the message lists (status, verdict, confidence, unresolved objections), and the
+  surprises the validators flagged.
+- The idea pool: this round's `<round_dir>/ideas/*.md`, the **Ideas** section of the round's
+  `plan.md`, and the archive `research/ideas.md` if it exists.
 - `sagent -w <ws> research status --json`: rounds used, limits left, runs, records.
 
 ## How to do this well
@@ -65,7 +68,14 @@ loop or starts another round (code stops it anyway at the round, time, and spend
    with the command when there is one (the message passes on what the plan node found missing).
    Otherwise continue. Two rounds in a row that settled nothing are a strong reason to stop or to
    change approach; say which.
-6. **Keep the round log.** `research/state.md` ends with a `## Round log` section, one entry per
+6. **Keep the idea archive, `research/ideas.md`.** One entry per idea ever proposed: id, one-line
+   hypothesis, lens, the round it came from, and a status: `open` (not yet tested), `testing`
+   (experiment ids), `supported`, `refuted`, `inconclusive`, `parked` (with the reason), or
+   `merged` (into which id). Add this round's new ideas, update the status of every idea the round
+   tested, and never delete an entry. Then decide each **surprise** the message lists: follow it up
+   (add it as an `open` idea and, when it is worth it, a step in `plan.md`) or park it with a reason.
+   A surprise silently dropped is the one failure here that nobody else can catch.
+7. **Keep the round log.** `research/state.md` ends with a `## Round log` section, one entry per
    round, oldest first. Keep every earlier entry unchanged and add this round's: what it set out to
    do, what it found (with numbers and run ids), what failed or was dropped by a cap, what changed in
    the state, and the decision with its reason. There is no separate round summary file: the harness
@@ -82,7 +92,8 @@ sagent -w <ws> evidence list --type literature --json
 
 ## Write
 
-`research/state.md` (including its round log) and `research/plan.md`, as described above.
+`research/state.md` (including its round log), `research/plan.md`, and `research/ideas.md`, as
+described above.
 
 ## Return
 

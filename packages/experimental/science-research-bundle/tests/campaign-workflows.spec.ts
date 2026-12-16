@@ -153,7 +153,7 @@ describe('synced science-agent workflows', () => {
       expect(meta.phases.length).toBeGreaterThan(0)
     }
     const round = workflow('science-round.js')
-    expect(round.split('withPersona(').length - 1).toBe(9)
+    expect(round.split('withPersona(').length - 1).toBe(10)
     expect(round).not.toContain('metric(')
     expect(round).not.toContain('artifact(')
     const campaign = workflow('science-campaign.js')
@@ -187,7 +187,7 @@ describe('synced science-agent workflows', () => {
   })
 
   it('runs inlined rounds until a stop rule and records round metrics and reports', async () => {
-    const { result, recorded } = await run('science-campaign', { workspace: '/ws', roundArgs: { maxRuns: 6 } })
+    const { result, recorded } = await run('science-campaign', { workspace: '/ws', selection: 'code', roundArgs: { maxRuns: 6 } })
     expect(result.started).toBe(true)
     const rounds = result.rounds as Json[]
     expect(rounds.map(round => round.round_id)).toEqual(['rd-1', 'rd-2'])

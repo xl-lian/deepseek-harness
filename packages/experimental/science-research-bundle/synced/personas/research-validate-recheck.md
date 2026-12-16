@@ -74,6 +74,8 @@ sagent -w <ws> research status --json
 - `run_ids`: every run this recheck executed.
 - `unresolved`: ids of objections still open.
 - `summary`: what the checks showed, in 2–3 sentences.
+- `surprises`: anything unexpected the checks turned up, one line each with run id and number;
+  empty when none. Earlier surprises from the check stand unless a check explained them.
 
 ## Rules
 

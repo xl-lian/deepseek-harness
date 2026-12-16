@@ -172,7 +172,9 @@ fold SD to reject a candidate; it uses the SD of the candidate's seed-level mean
 
 `multiple_comparisons` reports the Bonferroni-corrected bar used by `decide` and `round close`: `m` is
 the number of candidates tried in the round (including those screened out), and the winner must beat
-the reference by more than `max(min_delta, z * SE)`, with one-sided alpha 0.10 across the round. SE is
+the reference by more than `max(min_delta, z * SE)`, with one-sided alpha `constraints.noise_alpha` (default 0.10) across the round. With
+`constraints.cv_tolerance` / `cv_tolerance_rel`, candidates within that distance below the best are
+promoted to confirmation, never refuted for the shortfall, and listed as `contenders` in the decision. SE is
 paired by seed when at least two seeds are shared, otherwise unpaired. This uses a normal critical
 value, which is optimistic with only a few seeds.
 

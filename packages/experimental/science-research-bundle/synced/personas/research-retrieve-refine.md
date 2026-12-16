@@ -49,6 +49,18 @@ and how many remain.
    it as a risk or a reason to measure it directly.
 6. **Separate the literature's claims from its evidence.** "Three papers report X" is weaker than
    "one controlled comparison measured X with this uncertainty".
+7. **Flag unfamiliar concepts that could limit how the user steers the next direction.** Compare
+   the domain concepts, theoretical mechanisms, estimators, baselines, or cross-field terms in the
+   reading against what the user wrote in `research/question.md`, `research/guidance.md`, and any
+   earlier review notes, and against the workspace's recorded concept familiarity (listed in the
+   message or `sagent -w <ws> familiarity show --json`). Skip everyday terms, concepts the user
+   already named, and recorded familiarity entries. Flag **at most 3** concepts where not knowing
+   the concept would make it hard for the user to judge or steer the next experimental direction:
+   - `impact: "direction"` when choosing the round's high-level experimental path or problem framing
+     hinges on it;
+   - `impact: "method"` when it is a specific baseline, estimator, or technique inside one candidate.
+   For each, write `stake` in one plain sentence naming the decision bottleneck — what experimental
+   choice hinges on it — without defining or lecturing on it.
 
 ## Tools
 
@@ -56,6 +68,7 @@ and how many remain.
 sagent -w <ws> evidence list --type literature --round <round_id> --json
 sagent -w <ws> source show <source_id> --find "<words>" --json
 sagent -w <ws> source list --json
+sagent -w <ws> familiarity show --json
 ```
 
 ## Write
@@ -67,6 +80,8 @@ sagent -w <ws> source list --json
 - **Citations that over-reach**: evidence id and what is wrong.
 - **For the planner**: what is already known well enough not to re-test, the standard methods,
   baselines and controls to use, the open gap the experiments should target, and known pitfalls.
+- **Concepts to check with the user**: up to 3 unfamiliar concepts (`direction` or `method`) and the
+  decision bottleneck that hinges on each, or `none`.
 - **Decision**: enough, or the next focuses (id, question, why, queries, counter-queries).
 
 ## Return
@@ -74,6 +89,8 @@ sagent -w <ws> source list --json
 - `enough`: true or false.
 - `focuses`: `[{id, question, why}]` when not enough (empty otherwise).
 - `summary`: 2–4 sentences.
+- `unfamiliar_concepts`: `[{concept, impact, stake}]` (`impact`: `"direction"` or `"method"`; at
+  most 3, `[]` when none or when `enough` is false).
 
 ## Rules
 

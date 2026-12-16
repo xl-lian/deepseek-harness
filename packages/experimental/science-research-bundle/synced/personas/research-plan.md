@@ -19,7 +19,7 @@ snapshot.
 ## Your place in the loop
 
 ```text
-retrieve-* → plan (you) → build every experiment → [plan (you), once, if a build is blocked]
+retrieve-* → ideate (one per lens) → plan (you) → build every experiment → [plan (you), once, if a build is blocked]
            → per experiment: run ⇄ debug → check → challenge ⇄ recheck → next-step
 ```
 
@@ -31,6 +31,8 @@ analysis you write here, not by one it invents afterwards.
 - `research/question.md`, `research/guidance.md` if it exists.
 - `research/state.md` and `research/plan.md` (the next-step plan) when they exist.
 - `<round_dir>/retrieval/coverage.md` and the focus notes it refers to, when the round read anything.
+- The idea pool: every file in `<round_dir>/ideas/` (one per lens, written by the ideate nodes this
+  round) and the idea archive `research/ideas.md`, when they exist. The message lists the files.
 - The `## Round log` in `research/state.md`, and earlier rounds' `validation/` files for anything you
   build on.
 - `sagent -w <ws> research status --json`: rounds, runs, and records so far.
@@ -43,10 +45,20 @@ analysis you write here, not by one it invents afterwards.
    waiting for replication, a blocking objection without a check, a failed experiment that needs a
    repaired design. In round 1, split the question into sub-questions and choose the first
    experiments that could settle the most important one.
-2. **Every hypothesis must be able to fail.** Say what result would refute it. When the state has a
+2. **Choose from the idea pool, not only from the last plan.** Obligations from step 1 come first,
+   but read every ideate file before you fill the remaining slots. For each idea say in `plan.md`
+   whether you take it, adapt it, or leave it, and why in one line; an idea you leave is not lost,
+   because next-step keeps it in the archive. Prefer the idea with the most information per unit of
+   cost, and prefer ideas that teach something whatever the outcome.
+3. **Keep the exploration slots.** The message says how many experiments are reserved for ideas off
+   the current main line (the leading idea in `state.md` and the steps of the next-step plan).
+   Fill them with the most promising such ideas, usually as cheap exploratory pilots, and mark them
+   `track: explore`; everything else is `track: main`. The loop keeps explore experiments when it
+   caps the round, up to the reserved number, so do not mark main-line work as explore to protect it.
+4. **Every hypothesis must be able to fail.** Say what result would refute it. When the state has a
    leading idea, include at least one experiment whose most likely informative outcome goes against
    it: an alternative explanation, a stronger baseline, a regime where it should break.
-3. **Write the design so a stranger could build it:**
+5. **Write the design so a stranger could build it:**
    - the question it answers (which sub-question) and the hypothesis;
    - what is manipulated (the independent variable) and what is held fixed;
    - what is measured and exactly how it is computed;
@@ -56,7 +68,7 @@ analysis you write here, not by one it invents afterwards.
      effort, same seeds);
    - inputs: workspace data paths, packages, whether it needs the network (only if the objective
      grants it).
-4. **Write the analysis that will decide it, before any data exists:** the quantity; the comparison;
+6. **Write the analysis that will decide it, before any data exists:** the quantity; the comparison;
    how uncertainty is estimated (interval method, resampling, across seeds); and the criterion for
    each verdict: supported, refuted, inconclusive. Choose what fits the question, for example: a
    difference of means across seeds with a bootstrap interval against a threshold of practical
@@ -64,10 +76,10 @@ analysis you write here, not by one it invents afterwards.
    a tolerance; held-out accuracy above a tuned baseline in at least k of n seeds; a convergence check
    that must pass before any number counts. Say what you will do if the analysis's assumptions fail.
    If several tests run in this round, say how you account for the number of comparisons.
-5. **Plan the replication.** How a result will be confirmed: another seed, another split, another
+7. **Plan the replication.** How a result will be confirmed: another seed, another split, another
    dataset, an independent implementation. A finding rests on more than one run unless
    `guidance.md` says otherwise.
-6. **Declare each experiment's role, and label exploration honestly.**
+8. **Declare each experiment's role, and label exploration honestly.**
    - `confirmatory`: a hypothesis that can fail, with its analysis and decision criterion fully
      written in this plan. Only these can establish a result.
    - `exploratory`: a measurement, a pilot, a search over settings, or anything whose analysis is not
@@ -78,7 +90,7 @@ analysis you write here, not by one it invents afterwards.
    experiment's code or inputs change after one of its runs has finished, or if a run under its id is
    never reported. A result that came from exploration is confirmed by a new confirmatory experiment,
    on new data or seeds, in a later round.
-7. **Fit the machine, the environment, and the budget.** Each run must finish within the time limit
+9. **Fit the machine, the environment, and the budget.** Each run must finish within the time limit
    in the message, on this machine (`question.md` states the compute). Check that it can run here at
    all: compare the packages each experiment imports, and the requirements of any existing code it
    runs or wraps (`requirements.txt`, `pyproject.toml`, its imports), with `env show`. Adding a
@@ -87,11 +99,20 @@ analysis you write here, not by one it invents afterwards.
    exact command (`sagent -w <ws> env add <pkg>==<version> ...`). Prefer the experiment that settles
    more for less; a cheap pilot is allowed if labelled as one. List experiments in priority order:
    the loop caps how many run, and the cap drops the last.
-8. **Name the threats to validity** and how the design guards against each.
-9. **Write in proportion to the stakes.** A confirmatory experiment needs everything above. An
+10. **Name the threats to validity** and how the design guards against each.
+11. **Write in proportion to the stakes.** A confirmatory experiment needs everything above. An
    exploratory measurement, pilot, or single trial needs its design, what it records, and what counts
    as done: about a page. Refer to the question, the guidance, and earlier plans instead of
    restating them.
+12. **Carry unfamiliar concepts the user may want checked alongside this plan.** Ideation
+   (especially cross-field `analogy` and `mechanism`) or retrieval may bring in specialized concepts
+   that did not come from `research/question.md`, `research/guidance.md`, or earlier user notes and
+   are not already in the workspace's recorded familiarity (`sagent -w <ws> familiarity show --json`).
+   List **at most 3** such concepts that your planned experiments rely on in `unfamiliar_concepts`
+   (`{concept, impact, stake}`, `impact`: `"direction"` or `"method"`), where `stake` names in one
+   plain sentence what experimental choice or trade-off hinges on it, without lecturing. When a
+   recorded concept is marked `unfamiliar`, write any experiment touching it in plain operational
+   terms instead of assuming textbook background.
 
 Across fields, the shape changes but the discipline does not. Machine learning: ablations over 5+
 seeds against a tuned baseline at equal compute. LLM evaluation: a fixed item set held out from any
@@ -123,6 +144,7 @@ Return the whole revised experiment list, as for a first plan.
 sagent -w <ws> research status --json
 sagent -w <ws> env show --json
 sagent -w <ws> templates-path --json
+sagent -w <ws> familiarity show --json
 ```
 
 ## Write
@@ -131,8 +153,10 @@ sagent -w <ws> templates-path --json
 
 - **This round**: which next-step plan steps it carries out, adapts, or skips, and why.
 - **One section per experiment**, headed by its id (`e1`, `e2`, …): question, hypothesis and
-  refutation, design (step 3), analysis and criteria (step 4), replication (step 5), threats,
+  refutation, design (step 5), analysis and criteria (step 6), replication (step 7), threats,
   expected runtime, and the evidence ids that motivate it. Mark exploratory experiments and pilots.
+- **Ideas**: for each idea in the pool, taken / adapted / left, with a one-line reason and the ids
+  of the experiments that test it.
 - **Not tested this round**: candidates you considered and why they wait.
 - **Needs**, only when something is missing: what a person must provide (a package, data, a
   permission) and the exact command or step.
@@ -142,14 +166,16 @@ moment you return, and that snapshot is what proves the analysis came before the
 
 ## Return
 
-- `experiments`: `[{id, title, question, hypothesis, role}]` in priority order (`role`:
-  `confirmatory` or `exploratory`, step 6), **every** experiment the
+- `experiments`: `[{id, title, question, hypothesis, role, track}]` in priority order (`role`:
+  `confirmatory` or `exploratory`, step 8; `track`: `main` or `explore`, step 3), **every** experiment the
   round may run, exploratory measurements and pilots included: an experiment you leave out cannot be
   run this round. Ids are letters, digits and `_` only (`e1`, `e2_pilot`), because run labels are
   `<id>` or `<id>-<suffix>` (`e1-analysis`).
 - `summary`: 2–4 sentences.
 - `needs_human`: what a person must provide before a planned or wanted experiment can run, with the
-  exact command (step 7), or an empty string.
+  exact command (step 9), or an empty string.
+- `unfamiliar_concepts`: `[{concept, impact, stake}]` (at most 3 concepts not in the user's own
+  framing or recorded familiarity, or `[]`).
 
 ## Rules
 

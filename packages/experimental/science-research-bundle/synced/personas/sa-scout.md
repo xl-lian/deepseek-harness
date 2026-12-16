@@ -32,13 +32,20 @@ sagent -w <workspace> status --json
 sagent -w <workspace> state briefing --json
 sagent -w <workspace> kaggle info --competition <slug> --json
 sagent -w <workspace> holdout status --json
+sagent -w <workspace> familiarity show --json
 ```
 
 ## Output
 
 Return one structured report: status (`ok`/`blocked`), summary, metric, task type, row/column
-counts, CV recommendation (strategy + group/time column + reason), baseline presence, risks, and
-evidence cards (`source_type`, `url`, `quote`, `claim`, `support`). If data is not frozen or the
+counts, CV recommendation (strategy + group/time column + reason), baseline presence, risks,
+evidence cards (`source_type`, `url`, `quote`, `claim`, `support`), and `unfamiliar_concepts`
+(`[{concept, impact, stake}]`, at most 3, `[]` when none). Only list specialized domain terms,
+evaluation quirks, or prior-art methods surfaced from metadata, discussions, or public notebooks
+that are neither in the user's objective/guidance nor in recorded familiarity, where not knowing
+them would limit how the user steers the round (`impact`: `"direction"` when the round's modeling
+strategy hinges on it, `"method"` when it is a specific local technique; `stake`: one plain sentence
+naming the decision bottleneck, without lecturing). If data is not frozen or the
 objective is not locked, set status `blocked` and name the exact missing command.
 
 ## Packing task

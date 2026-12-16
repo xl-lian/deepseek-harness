@@ -13,7 +13,7 @@
     },
     {
       "title": "Select",
-      "detail": "code ranks value, calibration, novelty and diversity; batch registration"
+      "detail": "code ranks the pool, or (selection llm) the sa-judge chooses; batch registration"
     },
     {
       "title": "Implement & Execute",

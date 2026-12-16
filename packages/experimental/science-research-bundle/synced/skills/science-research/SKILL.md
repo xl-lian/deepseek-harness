@@ -21,6 +21,7 @@ next-step node decides to stop or a hard limit is reached, then writes a report:
 
 ```text
 round:  retrieve-search → [retrieve-read ×N → retrieve-refine]*        what to read, read it, enough?
+        ideate ×lens (parallel)                                        widen: mechanism, analogy, contrarian, anomalies, blank-slate
         plan                                                           experiments + analysis, recorded first
         experiment-build ×N  → [plan, once, if a build is blocked]     revised before anything runs
         per experiment:  [experiment-run → experiment-debug]*
@@ -106,6 +107,8 @@ Workflow({
     maxFocuses: 3,             // readers per retrieval pass
     maxRetrievalPasses: 2,
     maxExperiments: 3,         // per round; the plan lists them in priority order
+    maxIdeators: 5,            // ideate nodes per round (one per lens); 0 turns ideation off
+    explorationSlots: 1,       // experiments kept under the cap for ideas off the main line
     maxPlanRevisions: 1,       // re-plans after blocked builds, before any run; 0 turns it off
     maxDebugAttempts: 2,
     maxChallengePasses: 2,
@@ -138,6 +141,35 @@ question about an open review, record proposed changes with `sagent review sugge
 (`{"items": [{"key", "status"?, "fields"?}], "added", "hint", "note"}`); never decide it for a question. Never
 pass `attended` or `gates` for an unattended run. Standing guidance the user adopted (`sagent guidance`) reaches
 every node.
+
+### Concept familiarity check-ins
+
+Literature retrieval and cross-field ideation often bring in specialized concepts that did not come from the
+user's own `question.md` or `guidance.md`. If the user does not know them, they cannot meaningfully steer the
+next experimental direction.
+
+1. **Check prior memory first**: before starting or asking, check `sagent -w <ws> familiarity show --json` and,
+   when `memoire` MCP tools are available, `memory_context` / `memory_search` for concepts the user already
+   knows. Pre-record any already-known concept in the workspace (`sagent -w <ws> familiarity add --concept "<name>" --status familiar --note "from memoire" --json`) so nodes do not ask again.
+2. **Adaptive timing**:
+   - **`impact: "direction"`** (a concept that forks the round's high-level experimental path): when attended,
+     `research-loop` pauses right after `Retrieve` before `Ideate`/`Plan` (`stop.reason === "awaiting-concept-check"`,
+     `conceptCheck.concepts`). Check in with the user before resuming.
+   - **`impact: "method"`** (a local technique, estimator, or baseline): no extra pause — `research-loop`
+     carries it on `review.unfamiliarConcepts` at the `experiments` plan review (or `rounds[k].unfamiliar_concepts`
+     when ungated). Mention it alongside the plan review or round summary.
+   - **Unattended runs** never pause; mention any `unfamiliar_concepts` only in the wrap-up report.
+3. **Restrained tone (name and stake only — ask before explaining)**:
+   Only point out **the concept name** and **its decision bottleneck (`stake` — what experimental choice hinges
+   on it)**, then ask casually whether the user is familiar with it. **Never dump an unprompted definition,
+   tutorial, or mini-lecture first**; wait until the user asks to hear more before unpacking it.
+4. **Dual persistence & resume**: once the user answers (or after you unpack it together), record it in both:
+   - the workspace ledger: `sagent -w <ws> familiarity add --concept "<name>" --status <familiar|briefed|unfamiliar> --note "<optional context>" --json`
+   - `memoire` (when available): `memory_save` for lasting domain familiarity boundaries across projects, or
+     `memory_note` for project-specific concept discussions.
+   If the workflow paused with `awaiting-concept-check`, call `research-loop` again with the same args (plus
+   optional `directionNote: "<the user's direction>"`): `open-round` reuses the finished retrieval automatically
+   and continues straight into `Ideate` and `Plan`.
 
 Models per node come from the workspace's `.sa/config.toml`, which `research open-round` reports, so
 the launch needs no `models` argument (one passed in args wins). Keys are node names plus `clerk`:

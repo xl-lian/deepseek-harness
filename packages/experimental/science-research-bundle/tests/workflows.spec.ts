@@ -22,6 +22,8 @@ const FILES = {
   report: 'research/report.md',
   round_dir: 'research/rounds/01',
   retrieval_dir: 'research/rounds/01/retrieval',
+  ideation_dir: 'research/rounds/01/ideation',
+  ideas_archive: 'research/ideas.md',
   round_plan: 'research/rounds/01/plan.md',
   experiments_dir: 'research/rounds/01/experiments',
   validation_dir: 'research/rounds/01/validation',
@@ -43,6 +45,11 @@ function replies({ register = true, blocked = false }: Scenario): Readonly<Recor
     'r1-retrieve-search': { focuses: [{ id: 'f1', question: 'what is known', why: 'scope' }], reason: 'one gap' },
     'r1-read-f1': { focus_id: 'f1', summary: 'read', sources: 2, citations: 1 },
     'r1-retrieve-refine-1': { enough: true, focuses: [], summary: 'enough' },
+    'r1-ideate-mechanism': { ideas: [{ id: 'm1', title: 'Warmup stability' }], summary: 'mechanism idea' },
+    'r1-ideate-analogy': { ideas: [{ id: 'a1', title: 'Step-size schedule' }], summary: 'analogy idea' },
+    'r1-ideate-contrarian': { ideas: [{ id: 'c1', title: 'No warmup needed' }], summary: 'contrarian idea' },
+    'r1-ideate-blank-slate': { ideas: [{ id: 'b1', title: 'Curvature bound' }], summary: 'blank-slate idea' },
+    'r1-save-ideate': { ok: true, data: { saved: ['r1-ideate-mechanism'] } },
     'r1-plan': {
       experiments: [{ id: 'e1', title: 'Warmup "range"', role: 'confirmatory' }, { id: 'e2', title: 'Curvature', role: 'exploratory' }],
       summary: 'two tests',
@@ -113,7 +120,7 @@ async function runLoop(scenario: Scenario = {}): Promise<{ result: Value; trace:
 describe('synced research loop workflow', () => {
   it('keeps the meta phases and embeds every node persona once', () => {
     expect(meta.name).toBe('research-loop')
-    expect(meta.phases.map(phase => phase.title)).toEqual(['Open', 'Retrieve', 'Plan', 'Experiment', 'Validate', 'Next step', 'Write-up'])
+    expect(meta.phases.map(phase => phase.title)).toEqual(['Open', 'Retrieve', 'Ideate', 'Plan', 'Experiment', 'Validate', 'Next step', 'Write-up'])
     expect(script).not.toContain('export const meta')
     expect(script.split('const PERSONAS = {')).toHaveLength(2)
     expect(script).not.toMatch(/pattern:|agentType|typeOf\(/u)
@@ -126,7 +133,7 @@ describe('synced research loop workflow', () => {
     const round = (result.rounds as Value[])[0]
     expect(round).toMatchObject({ round_id: 'rd-1', decision: 'stop', registered_plan: '.sa/objects/p', needs_human: 'approve network' })
     expect(round?.experiments).toEqual([
-      { id: 'e1', status: 'ran', verdict: 'supported', confidence: 'high', unresolved: [], run_ids: ['run-a', 'run-b'], reason: null },
+      { id: 'e1', status: 'ran', track: 'main', verdict: 'supported', confidence: 'high', unresolved: [], surprises: [], run_ids: ['run-a', 'run-b'], reason: null },
     ])
     expect(trace.logs).toEqual(expect.arrayContaining([
       'Round 1 (rd-1).',

@@ -165,7 +165,11 @@ workflow({
 While the user is present, add `attended: true` to args: the round pauses at the review gates of the
 workspace's autonomy level (`sagent campaign autonomy`), returns `paused: true`, and continues with
 `resume: {reviewId}` after `sagent review decide`, as the `science-agent` skill's **Review gates** section
-describes. Leave `attended` and gates out of unattended runs.
+describes. If `sa-scout` surfaces unfamiliar domain or prior-art concepts, follow **Concept familiarity
+check-ins** in `science-agent` (`direction` concepts pause with `stop.reason === "awaiting-concept-check"`
+before `sa-hypothesis` and resume without re-scouting; `method` concepts ride along with `review.unfamiliarConcepts`;
+always name only the concept and decision bottleneck first, wait to explain until asked, and persist to both
+`sagent -w <ws> familiarity add` and `memoire`). Leave `attended` and gates out of unattended runs.
 
 3. **After it returns** (and is not paused), confirm from state rather than from the summary:
 

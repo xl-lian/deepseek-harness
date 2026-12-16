@@ -30,7 +30,7 @@ or another editor to create the experiment directory, then have Desktop start an
 Install the toolkit with the MCP extra:
 
 ```bash
-cd /Users/xiaoleilian/Projects/science-agent
+cd /path/to/science-agent
 uv tool install --python 3.13 --from . "science-agent-toolkit[ml,mcp]"
 ```
 

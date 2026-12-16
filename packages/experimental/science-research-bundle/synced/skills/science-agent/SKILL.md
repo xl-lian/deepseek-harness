@@ -15,8 +15,12 @@ version: 0.14.0
 
 # Science-Agent Campaign Orchestrator
 
-A **campaign** is the top-level loop: deterministic preflight, then `plan → round → close → gate`
-until a stop rule fires. A **round** is one auditable experiment cycle. A **domain pack** tells both
+A **campaign** is the top-level loop: preflight, then `plan → round → judge → close → gate` until the
+judge stops it or a hard limit fires. By default (`selection: "llm"`) the `sa-judge` agent makes every
+choosing decision (which proposals run, which screened candidates are confirmed, the round's pick,
+hypothesis rulings, the outcome, the next mode and strategy, stopping, the final pair) from
+`sagent round evidence`, a bundle **without CV metric values**; `sagent` validates and records each
+judgment. `selection: "code"` restores the deterministic rules. A **round** is one auditable experiment cycle. A **domain pack** tells both
 what a run must emit and how the verifier ladder routes. Truth lives in `.sa/` and comes from
 package-owned verifiers; the workflows only orchestrate.
 
@@ -52,7 +56,8 @@ You are running inside the DeepSeek Harness (dsh), not Claude Code. The runtime 
 2. The worker never marks its own work verified. Only `sagent verify` writes verdicts.
 3. Never read the sealed holdout, `.sa/private`, or `.sa/ledger` directly.
 4. Never edit `.sa/ledger`, `.sa/objects`, `.sa/manifests`, the installed verifier, or a pinned scorer.
-5. Never select on public leaderboard feedback. Never substitute synthetic data.
+5. In an LLM-judged campaign, choices come from the judge; nobody picks by CV. Public LB scores are
+   evidence the judge may weigh, noisy and limited. Never substitute synthetic data.
 6. Never submit or reveal the holdout without a human token from `sagent approve` in a terminal.
 7. Keep failed runs and negative results. Report numbers must resolve from verified state.
 8. Stop, mode, outcome, and winner come from `sagent` (`campaign check`, `round close`, `decide`).
@@ -123,6 +128,7 @@ Workflow({
     saBin: "sagent",
     maxRounds: <optional; defaults to objective.budget.max_rounds>,
     controller: "tree",
+    selection: "llm",          // default; "code" for the deterministic rules
     roundArgs: {
       maxHypotheses: 3,
       maxRuns: <objective.budget.max_runs_per_round>,
@@ -214,6 +220,32 @@ or retires guidance (`guidance retire`). Never run these yourself. Adopted guida
 proposers through the campaign's briefing and every research-loop node through `research open-round`; it never
 changes budgets, selection, or verification.
 
+### Concept familiarity check-ins
+
+When `sa-scout` searches competition metadata, discussions, or public notebooks, it may surface domain quirks
+or modeling methods (`unfamiliar_concepts`: `[{concept, impact, stake}]`) that did not come from the user's
+objective or notes.
+
+1. **Check prior memory first**: inspect `sagent -w <ws> familiarity show --json` and, when `memoire` MCP tools
+   are available, `memory_context` / `memory_search`; pre-record concepts `memoire` already shows the user knows
+   with `sagent -w <ws> familiarity add --concept "<name>" --status familiar --note "from memoire" --json`.
+2. **Adaptive timing**:
+   - **`impact: "direction"`**: in an attended campaign (`hypotheses` gate active), the campaign pauses right
+     after `Scout` before running `sa-hypothesis` (`stop.reason === "awaiting-concept-check"`, `conceptCheck`).
+     Check in with the user before resuming.
+   - **`impact: "method"`**: no extra pause — carried on `review.unfamiliarConcepts` at the `hypotheses` review
+     (or `rounds[k].unfamiliar_concepts` when ungated) so you can ask alongside the proposals or round report.
+   - **Unattended runs** never pause.
+3. **Restrained tone (name and stake only — ask before explaining)**: name **only** the concept and its decision
+   bottleneck (`stake` — why choosing the round's modeling path depends on it), then ask whether they are
+   familiar with it. Do **not** explain or lecture unprompted; wait until the user asks to unpack it.
+4. **Dual persistence & resume**: record their reply in the workspace
+   (`sagent -w <ws> familiarity add --concept "<name>" --status <familiar|briefed|unfamiliar> --note "<optional context>" --json`)
+   and in `memoire` (`memory_save` for lasting domain familiarity across projects, `memory_note` for
+   project-specific alignment). To continue after `awaiting-concept-check`, rerun `science-campaign` with the
+   same args plus `resume: {campaignId, roundId, mode, strategy, scout, directionNote}` from `conceptCheck` (it
+   reuses the scout report without re-scouting).
+
 ## Single round
 
 ```bash
@@ -221,10 +253,11 @@ sagent -w <ws> round begin --mode <quick|full|debug> --controller tree --json
 ```
 
 Then `Workflow({name: "science-agent:science-round", args: {workspace, roundId, mode, saBin, templatesDir, ...}})`
-and afterwards exactly one deterministic close:
+and afterwards exactly one close (in an LLM-judged campaign, with the judge's decision):
 
 ```bash
-sagent -w <ws> round close <round_id> --json
+sagent -w <ws> round close <round_id> --json                        # selection code
+sagent -w <ws> round close <round_id> --judgment-file - --json      # selection llm, judgment on stdin
 ```
 
 Round graph: scout → hypothesis lenses (3 in full, 1 in quick, a debug proposer in debug) →

@@ -1,6 +1,6 @@
 {
   "name": "science-campaign",
-  "description": "Top-level science-agent campaign: deterministic preflight, then plan -> round -> close -> stop-rule gate until a stop rule fires, then a traceable wrap-up",
+  "description": "Top-level science-agent campaign: preflight, then plan -> round -> judge -> close -> gate until the judge stops it or a hard limit fires, then a traceable wrap-up. By default (selection llm) the sa-judge agent makes every choosing decision from CV-free evidence; selection code keeps the deterministic rules",
   "whenToUse": "Call when the user asks to run experiments, continue, improve the score, run overnight/until target, or run N rounds in a locked science-agent workspace (any domain pack). The campaign owns every round and its bookkeeping: mode choice, round begin/close, stop rules, and the campaign record all come from `sagent`. It never submits or reveals the holdout. With args.attended (the workspace\\",
   "phases": [
     {
@@ -17,7 +17,7 @@
     },
     {
       "title": "Close",
-      "detail": "round close: decide, claims, report, outcome, stop rules"
+      "detail": "sa-judge decides the pick, rulings, outcome, next mode, stop; round close records it"
     },
     {
       "title": "Wrap-up",

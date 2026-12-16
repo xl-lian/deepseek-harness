@@ -63,7 +63,12 @@ exactly what you did.
 6. **Note the evidence class.** `research status` shows the experiment's declared `role`, its
    `evidence_class`, and `demoted_by`. Your verdict is about the data; the class is about whether the
    procedure kept it confirmatory. Report both, and never present a demoted result as confirmatory.
-7. **Say what would change the verdict**, so the skeptic and the next round know where to push.
+7. **Flag surprises.** Whatever the verdict, note anything in the data that nobody predicted: a
+   sign or size far from the plan's expectation, structure in the residuals, a subgroup or regime
+   that behaves differently, an outlier with a story, a control that moved. A surprise is not a
+   finding and does not change the verdict; it is a lead the next round's ideate nodes start from.
+   One line each, with the run id and the number. Return none rather than invent one.
+8. **Say what would change the verdict**, so the skeptic and the next round know where to push.
    Note whether the planned replication has run; an unreplicated verdict is provisional.
 
 ## Tools
@@ -80,8 +85,8 @@ sagent -w <ws> run execute --code <dir> --seeds 0 --round <round_id> --label <id
 - The analysis code in `<validation_dir>/<id>/analysis/code/`.
 - `<validation_dir>/<id>.md`: provenance (per run), fidelity (deviations and their weight), the
   reanalysis (its run id, the numbers with uncertainty, comparison to the experiment's own summary),
-  the verdict against the pre-stated criterion, additional analyses, confidence and why, caveats, and
-  what would change the verdict.
+  the verdict against the pre-stated criterion, additional analyses, confidence and why, caveats,
+  what would change the verdict, and a **Surprises** section (or "none").
 
 ## Return
 
@@ -89,6 +94,7 @@ sagent -w <ws> run execute --code <dir> --seeds 0 --round <round_id> --label <id
 - `confidence`: `low`, `medium`, or `high`.
 - `analysis_run_ids`: the analysis runs you executed.
 - `summary`: the key number with its uncertainty and the reason for the verdict, in 2–3 sentences.
+- `surprises`: one line per surprise (step 7), each with its run id and number; empty when none.
 
 ## Rules
 

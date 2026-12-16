@@ -29,7 +29,7 @@ export const SYNCED_DIR = 'synced'
 export const FIXTURE_PATH = 'tests/fixtures/science-agent/predictive.json'
 
 /** The role agents the campaign workflows require, by persona name. */
-export const ROLE_NAMES = ['sa-clerk', 'sa-engineer', 'sa-hypothesis', 'sa-reporter', 'sa-scout', 'sa-statistician', 'sa-verifier'] as const
+export const ROLE_NAMES = ['sa-clerk', 'sa-engineer', 'sa-hypothesis', 'sa-judge', 'sa-reporter', 'sa-scout', 'sa-statistician', 'sa-verifier'] as const
 
 /** The roles with their own Agent preset and delegation tool; the clerk runs only inside workflows. */
 export const ROLE_PRESET_NAMES = ['sa-engineer', 'sa-hypothesis', 'sa-reporter', 'sa-scout', 'sa-statistician', 'sa-verifier'] as const
@@ -199,7 +199,9 @@ export function dshWorkflowBody(source: string, file: string): string {
   let body = source.replace(/^export const meta = \{[\s\S]*?\n\}\n\n/, '')
   body = body.replace(/^const typeOf = .*\n/m, '')
   body = body.replace(/^\s*agentType: typeOf\([^\n]*\),\n/gm, '')
+  body = body.replace(/,\s*agentType: typeOf\([^)]*\)/g, '')
   body = body.replace(/^\s*effort: '[^']*',\n/gm, '')
+  body = body.replace(/,\s*effort: '[^']*'/g, '')
   if (body.includes('type: [')) throw new SyncAnchorError(file, "JSON Schema type arrays (`type: [`) are outside dsh's enforced subset")
   if (body.includes('typeOf(') || body.includes('effort:')) throw new SyncAnchorError(file, 'agentType/effort remain after adaptation')
   return body
@@ -216,6 +218,8 @@ const ROUND_WRAPPERS: readonly (readonly [string, string])[] = [
   ['agent(l3Prompt(results), {', "agent(withPersona('sa-statistician', l3Prompt(results)), {"],
   ['=> agent(`You are sa-clerk.', "=> agent(withPersona('sa-clerk', `You are sa-clerk."],
   ['Do not edit files. Do not run any other command.`, {', 'Do not edit files. Do not run any other command.`), {'],
+  ['=> agent(`You are sa-judge', "=> agent(withPersona('sa-judge', `You are sa-judge"],
+  ['Return only the structured result.`, {', 'Return only the structured result.`), {'],
 ]
 
 const CAMPAIGN_WRAPPERS: readonly (readonly [string, string])[] = [
@@ -223,6 +227,9 @@ const CAMPAIGN_WRAPPERS: readonly (readonly [string, string])[] = [
   ['Do not edit files. Do not run any other command.`, {', 'Do not edit files. Do not run any other command.`), {'],
   ['=> agent(`You are sa-reporter.', "=> agent(withPersona('sa-reporter', `You are sa-reporter."],
   ['next_action (the controller\'s next action or "stop").`, {', 'next_action (the controller\'s next action or "stop").`), {'],
+  ['agent(judgePrompt(', "agent(withPersona('sa-judge', judgePrompt("],
+  ['focus}.`), {', 'focus}.`)), {'],
+  ["roundLines.slice(-8).join('\\n')}`), {", "roundLines.slice(-8).join('\\n')}`)), {"],
 ]
 
 /** Workflow result fields the loop view reads; a source edit that drops one breaks the view. */
