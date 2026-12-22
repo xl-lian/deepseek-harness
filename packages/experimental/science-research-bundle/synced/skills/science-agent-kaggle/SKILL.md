@@ -108,6 +108,20 @@ budget, and stop rules. A packing task skips download, freeze, and holdout and u
 user to accept the rules on kaggle.com and retry. If disk is low, report the number and stop; do not
 download a large competition silently.
 
+## Experiment documents
+
+Keep four files in the workspace root for the whole competition, as **Experiment documents** in the
+`science-agent` skill describes. Read that section before the first update.
+
+- `experiments.md`: every experiment that ran, and its effect.
+- `todo.md`: conjectures not run yet, in the order to try them.
+- `tobe-submit.md`: the submission queue, in upload order.
+- `badcase.md`: cases that failed offline (out-of-fold errors, failed runs) or online (submission errors, a public
+  LB score that does not follow the CV), each with its cause.
+
+Create them at Intake, read them before choosing what to run, and update them each time the campaign pauses or
+returns, before you report.
+
 ## Public notebooks
 
 When the objective allows them (`constraints.no_public_notebooks: false`, the intake default), the
@@ -221,6 +235,12 @@ sagent submit prepare --run <run_id> --decision <decision_id> --json
 sagent approve --action submit --ttl 10 --json        # the user runs this, in a terminal
 sagent submit upload --submission <submission_id> --approval-token <token> --message "..." --json
 ```
+
+Submit in the order of `tobe-submit.md`; the user may reorder it. Prepare an entry only when its turn comes:
+`sagent approve` without `--subject` covers the most recently prepared submission. If several are prepared, give the
+user the command with `--subject <sha256>` of the intended one, from `sagent submit list --json`. After the upload,
+record the score (`sagent submit record-score --submission <submission_id> --public <score>`), take the entry off
+the queue, add the score to its `experiments.md` entry, and put an error or an unexpected score in `badcase.md`.
 
 Never run the upload without an explicit human instruction and a fresh token. The token is bound to
 the submission hash and expires. Public LB scores are external, unverified evidence; they never

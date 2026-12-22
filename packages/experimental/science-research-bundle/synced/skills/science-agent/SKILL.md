@@ -116,6 +116,52 @@ outside the ledger is verified or reported.
 
 Stop at the first failing step and name the exact missing command.
 
+## Experiment documents
+
+Manage the whole modeling lifecycle in four Markdown files in the workspace root (`<ws>/`, next to `.sa/`).
+They are what the user reads and edits; `.sa/` stays the record.
+
+| File | Holds | Each entry states |
+|---|---|---|
+| `experiments.md` | every experiment that ran, and its effect | date, round and run ids, what changed, result against its baseline or parent (delta, seeds, verdict), conclusion: helped, no effect, hurt, or failed |
+| `todo.md` | conjectures not run yet, in the order to try them | the conjecture, why it might work, the expected effect, how to test it, where it came from (user, backlog, a bad case) |
+| `tobe-submit.md` | what is waiting to be submitted, in upload order | position, run id and file, why it holds that position, what its score will tell, status |
+| `badcase.md` | cases that failed offline or online, with the cause | offline or online, run or submission id, the case, the evidence, the cause (confirmed or suspected), the follow-up |
+
+**Set up.** Create the missing files during Intake, or before the first experiment in an existing workspace. Keep
+what a file of the same name already says. Notes the project keeps under other names stay where they are; link
+to them. Write entries in the user's language.
+
+**Before choosing what to run**, read all four. Do not repeat what `experiments.md` settled. Raise the ideas the
+user added to `todo.md` and the follow-ups in `badcase.md` as candidates for the round.
+
+**Move entries as the work moves:**
+
+1. A conjecture enters `todo.md` before it runs. Proposals the round deferred go there too
+   (`sagent -w <ws> hypothesis list --status deferred --json`).
+2. When its experiment ends, move it to `experiments.md`, whether it helped, did nothing, or failed.
+3. A failure goes to `badcase.md`: samples the model gets wrong, a failed or rejected run, a submission that
+   errored, or an online score that does not follow the offline one. Look at the evidence before naming a cause,
+   and mark a cause nobody tested as suspected. A fix worth trying becomes a `todo.md` entry.
+4. A verified run worth submitting joins `tobe-submit.md` at its position. After the upload, take it off the
+   queue and add its online score to its `experiments.md` entry. For work without a leaderboard, the file queues
+   whatever has to be handed in or pushed.
+
+**When to update.** A workflow runs several rounds before it returns, and its subagents do not write these files.
+You do, each time it pauses or returns, covering every round since the last update and before you report. At a
+paused review, use the gate to pass on the ideas the user picked from `todo.md` (`hint` at `plan`, `added` at
+`hypotheses`).
+
+**Limits:**
+
+- Copy numbers from `sagent` output and name the run. Mark hand-run results "not verified" and leaderboard scores
+  "public LB, external". When a document and the ledger disagree, the ledger is right: fix the document.
+- Offline cases come from a run's out-of-fold predictions (`runs/<run_id>/output/prediction_oof.csv`) and logs,
+  never from the sealed holdout.
+- The documents hold CV values, so in an LLM-judged campaign `sa-judge` never reads them. Do not quote them in
+  its prompt.
+- A place in `tobe-submit.md` is not an approval. Every upload still needs the user's `sagent approve` token.
+
 ## Campaign (default for "run / continue / improve")
 
 An experiment request is a campaign, not a plan. Start it in the same turn:

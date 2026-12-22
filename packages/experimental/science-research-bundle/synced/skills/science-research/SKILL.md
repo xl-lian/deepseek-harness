@@ -209,6 +209,11 @@ sagent -w <ws> research status --json    # rounds, decisions, recorded node outp
   (one entry per round) is the last section of `research/state.md`.
 - `runs/<run_id>/`: code snapshot, outputs, logs of every run.
 
+When the question is about building or improving a model (training runs, ablations, a competition), also keep
+`experiments.md`, `todo.md`, `tobe-submit.md`, and `badcase.md` in the workspace root, as **Experiment documents**
+in the `science-agent` skill describes, and update them each time the loop pauses or returns. `research/state.md`
+stays the state of knowledge.
+
 ## Reporting to the user
 
 1. The answer(s) and their confidence, from `research/report.md` or `state.md`.
