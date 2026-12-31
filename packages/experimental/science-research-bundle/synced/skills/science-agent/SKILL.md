@@ -118,34 +118,52 @@ Stop at the first failing step and name the exact missing command.
 
 ## Experiment documents
 
-Manage the whole modeling lifecycle in four Markdown files in the workspace root (`<ws>/`, next to `.sa/`).
+Manage the whole modeling lifecycle in five Markdown files in the workspace root (`<ws>/`, next to `.sa/`).
 They are what the user reads and edits; `.sa/` stays the record.
 
 | File | Holds | Each entry states |
 |---|---|---|
 | `experiments.md` | every experiment that ran, and its effect | date, round and run ids, what changed, result against its baseline or parent (delta, seeds, verdict), conclusion: helped, no effect, hurt, or failed |
+| `explain.md` | how every experiment that ran works, for a reader who has not seen the code | run ids, the idea in a sentence or two, data processing, model, overall method, what differs from its parent |
 | `todo.md` | conjectures not run yet, in the order to try them | the conjecture, why it might work, the expected effect, how to test it, where it came from (user, backlog, a bad case) |
 | `tobe-submit.md` | what is waiting to be submitted, in upload order | position, run id and file, why it holds that position, what its score will tell, status |
 | `badcase.md` | cases that failed offline or online, with the cause | offline or online, run or submission id, the case, the evidence, the cause (confirmed or suspected), the follow-up |
 
 **Set up.** Create the missing files during Intake, or before the first experiment in an existing workspace. Keep
 what a file of the same name already says. Notes the project keeps under other names stay where they are; link
-to them. Write entries in the user's language.
+to them. If experiments ran before `explain.md` existed, explain them too, as far as their code is still there.
+Write entries in the user's language.
 
-**Before choosing what to run**, read all four. Do not repeat what `experiments.md` settled. Raise the ideas the
-user added to `todo.md` and the follow-ups in `badcase.md` as candidates for the round.
+**Before choosing what to run**, read them; in `explain.md`, the entries of the experiments you would build on are
+enough. Do not repeat what `experiments.md` settled. Raise the ideas the user added to `todo.md` and the
+follow-ups in `badcase.md` as candidates for the round.
 
 **Move entries as the work moves:**
 
 1. A conjecture enters `todo.md` before it runs. Proposals the round deferred go there too
    (`sagent -w <ws> hypothesis list --status deferred --json`).
-2. When its experiment ends, move it to `experiments.md`, whether it helped, did nothing, or failed.
+2. When its experiment ends, move it to `experiments.md`, whether it helped, did nothing, or failed, and explain
+   the experiment in `explain.md`.
 3. A failure goes to `badcase.md`: samples the model gets wrong, a failed or rejected run, a submission that
    errored, or an online score that does not follow the offline one. Look at the evidence before naming a cause,
    and mark a cause nobody tested as suspected. A fix worth trying becomes a `todo.md` entry.
 4. A verified run worth submitting joins `tobe-submit.md` at its position. After the upload, take it off the
    queue and add its online score to its `experiments.md` entry. For work without a leaderboard, the file queues
    whatever has to be handed in or pushed.
+
+**Explain each experiment** in `explain.md`, in the order of `experiments.md`, under these three headings:
+
+- **Data processing:** the data that goes in, cleaning, features, augmentation, how it is split, and what is fitted
+  inside each fold.
+- **Model:** the algorithm or architecture, its inputs and outputs, pretrained weights, the loss, how it is trained,
+  and the hyperparameters that matter.
+- **Overall method:** the path from raw data to the final prediction, with post-processing and ensembling, and why
+  this design should work.
+
+Write from the code that ran (`runs/<run_id>/code/`), not from the plan, and say where the two differ. Teach:
+explain a term when it first appears, and give the reason for a choice, not only its name. When a part is the same
+as the parent's, name the parent and explain only the change. Runs that differ only in seed share one entry.
+Results stay in `experiments.md`.
 
 **When to update.** A workflow runs several rounds before it returns, and its subagents do not write these files.
 You do, each time it pauses or returns, covering every round since the last update and before you report. At a

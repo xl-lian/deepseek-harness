@@ -110,10 +110,11 @@ download a large competition silently.
 
 ## Experiment documents
 
-Keep four files in the workspace root for the whole competition, as **Experiment documents** in the
+Keep five files in the workspace root for the whole competition, as **Experiment documents** in the
 `science-agent` skill describes. Read that section before the first update.
 
 - `experiments.md`: every experiment that ran, and its effect.
+- `explain.md`: how each of them works: its data processing, model, and overall method, written from the code that ran.
 - `todo.md`: conjectures not run yet, in the order to try them.
 - `tobe-submit.md`: the submission queue, in upload order.
 - `badcase.md`: cases that failed offline (out-of-fold errors, failed runs) or online (submission errors, a public
