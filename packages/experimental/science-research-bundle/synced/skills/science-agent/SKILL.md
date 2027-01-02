@@ -124,7 +124,7 @@ They are what the user reads and edits; `.sa/` stays the record.
 | File | Holds | Each entry states |
 |---|---|---|
 | `experiments.md` | every experiment that ran, and its effect | date, round and run ids, what changed, result against its baseline or parent (delta, seeds, verdict), conclusion: helped, no effect, hurt, or failed |
-| `explain.md` | how every experiment that ran works, for a reader who has not seen the code | run ids, the idea in a sentence or two, data processing, model, overall method, what differs from its parent |
+| `explain.md` | how every experiment that ran works, in plain words, for a reader who knows neither the code nor the technical terms | the question it answers, data processing, model, overall method, what differs from its parent; run ids and settings go at the end of the file |
 | `todo.md` | conjectures not run yet, in the order to try them | the conjecture, why it might work, the expected effect, how to test it, where it came from (user, backlog, a bad case) |
 | `tobe-submit.md` | what is waiting to be submitted, in upload order | position, run id and file, why it holds that position, what its score will tell, status |
 | `badcase.md` | cases that failed offline or online, with the cause | offline or online, run or submission id, the case, the evidence, the cause (confirmed or suspected), the follow-up |
@@ -151,19 +151,48 @@ follow-ups in `badcase.md` as candidates for the round.
    queue and add its online score to its `experiments.md` entry. For work without a leaderboard, the file queues
    whatever has to be handed in or pushed.
 
-**Explain each experiment** in `explain.md`, in the order of `experiments.md`, under these three headings:
+**Explain each experiment** in `explain.md` so that a reader who knows neither the code, nor statistics, nor the
+field's terms understands it on the first read and could retell it. A list of components, terms, and settings can be
+correct and still explain nothing.
 
-- **Data processing:** the data that goes in, cleaning, features, augmentation, how it is split, and what is fitted
-  inside each fold.
-- **Model:** the algorithm or architecture, its inputs and outputs, pretrained weights, the loss, how it is trained,
-  and the hyperparameters that matter.
-- **Overall method:** the path from raw data to the final prediction, with post-processing and ensembling, and why
-  this design should work.
+Open the file with **the basics**, which the entries build on:
 
-Write from the code that ran (`runs/<run_id>/code/`), not from the plan, and say where the two differ. Teach:
-explain a term when it first appears, and give the reason for a choice, not only its name. When a part is the same
-as the parent's, name the parent and explain only the change. Runs that differ only in seed share one entry.
-Results stay in `experiments.md`.
+1. The task in everyday words, how it is scored, and what a typical score means.
+2. The method most experiments share, as a few numbered steps. Follow one sample through them, from input to answer,
+   and say so when its numbers are made up.
+3. How we tell a real improvement from luck.
+
+Then write one entry per experiment, in the order of `experiments.md`. Start it with the question it answers or the
+problem it tries to fix, in a sentence or two, and continue under these three headings:
+
+- **Data processing:** what goes in, what is done to it before the model sees it, and which problem each step solves.
+- **Model:** what it looks at, what it answers, how it gets there, and whether we trained it or someone else did.
+- **Overall method:** the steps in order, from raw data to the final answer, what was compared with what, and why
+  this should work.
+
+How to write it:
+
+- **Say what a thing does and why before you name it**, and leave the name out if the reader does not need it. A term
+  explained with other terms is still unexplained. Give each thing one plain name and keep to it.
+- **Be concrete.** Use an example, an everyday comparison, or a small number instead of a formula.
+- **Answer what the reader would ask next**, such as why this works at all, or how a model too big for the machine
+  could run on it.
+- **Use short, complete sentences**, in table cells too, and the everyday words of the user's language instead of
+  untranslated terms.
+- **Keep reference material out of the text.** Hyperparameters, script names, run ids, and a table matching the plain
+  names to the terms in the other documents go at the end of the file.
+
+> Too abstract: "Out-of-fold target encoding of `city`, smoothing 20."
+>
+> Clear: "The model cannot calculate with city names, so we replace each city with the share of its customers who
+> cancelled. Three customers say little about a city, so the share of a small city is pulled toward the overall
+> average. A customer's own answer never counts toward the number they get; otherwise the model would be reading the
+> answer it has to predict."
+
+Simple does not mean vague: write from the code that ran (`runs/<run_id>/code/`), not from the plan, and say where the
+two differ. When a part is the same as the parent's, name the parent and explain only the change. Runs that differ only
+in seed share one entry. Results stay in `experiments.md`. Before you finish, reread the entry as that reader, and
+rewrite every sentence they would have to ask about.
 
 **When to update.** A workflow runs several rounds before it returns, and its subagents do not write these files.
 You do, each time it pauses or returns, covering every round since the last update and before you report. At a
